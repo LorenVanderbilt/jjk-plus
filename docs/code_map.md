@@ -167,3 +167,9 @@ floor 114. Plus RAM dumps every 60 frames in the 1P and 2P full runs.
   frame, 0x1828 / 0x186C); 0x10E600-0x10E800 = P2's objects; 0x10E880 never used (1P Plus's hold). Sprite set-up
   list 0x100100 (0x2790: first - 1, SCB2, count - 1, x, y). Sprites 0x159-0x17C never drawn; P2's black panel is
   sprite 0x138 (drawn over P2's NEXT spot).
+- Play-screen layout: the per-player position table 0x26DE (d0 = item -> P1 / P2 value: sprite bases of the well
+  frame 0x12C / 0x134, blocks 0x11 / 0x21, wall 0x01 / 0x09; fix addresses 0x7022 / 0x7302 ...). The play screen's
+  sprite chains: P1's frame 0x12D-0x134 (x 8: brick top, NEXT window, pillars, ledge), wall 0x002-0x009, blocks
+  0x012-0x01D (half width), score panels 0x13D-0x140 (x 128, picture 48 at VRAM 0x4F40), P2's frame 0x135-0x13C
+  (x 184), curtain 0x141-0x14C. All placed through the set-up list; objects through the runner (0x1542); text
+  through the queue (0x1432); the well's fade fill writes the fix layer directly (0x27B0).
