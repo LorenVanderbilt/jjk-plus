@@ -20,3 +20,4 @@ neptune_scene  neptune  no input: the god of Neptune's scene (Am, girl-first gam
 halfway_girl  girl_stage6_end  no input: end of stage 6 in a girl-first game (Am) - the throne room, the swap to Rad, his first floor
 p2_join  p2_joins  no input: P2 pressed Start while P1 plays - P2's side starts up next to P1
 name4  name_entry4  4-letter name entry (AES): 30 seconds on the clock, 4 letters then END, on to BEST PLAYERS
+plus_controls  title  1 PLAYER PLUS from the title menu: A / B rotate, C hold and swap, Up hard drop (the L-BALL meter is empty, so D does nothing here)

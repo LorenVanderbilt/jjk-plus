@@ -152,3 +152,18 @@ floor 114. Plus RAM dumps every 60 frames in the 1P and 2P full runs.
   0x1044 (10 bytes each), set by BIOS USER command 0 (0x1020). MVS backup RAM (header 0x10E: 0x100000, 0x100
   bytes); on AES not kept. Name entry: sub-modes 18-19 (0x233A, 0x239C; letter +0x104, position +0x105, name
   +0x100, spots table 0x244A), insert 0x2454. BEST PLAYERS rows: 0x7792 (row positions 0x783C).
+
+## Pieces and buttons in play (used by 1 PLAYER PLUS)
+- Player buttons: +0x68 held, +0x69 new presses (copied from the BIOS each vblank, 0x1448), +0x6A left / right
+  with auto-repeat. Bits: 0 Up, 1 Down, 2 Left, 3 Right, 4 A, 5 B, 6 C, 7 D. In play the original reads A (rotate,
+  0x2DF0), B (L-BALL, 0x1FDC), Down (fast fall, 0x2DCC), Left / Right (0x2EA4). On AES, Select pauses (0x18E2:
+  +0x89, PAUSE blinks; the player's frame stops).
+- The piece: type +0x6E, rotation +0x6F, next type +0x73, shape (4x4 bytes) at +0 (0x2C96, from 0xA000 + (type * 4
+  + rotation) * 16), x +0x3C, y +0x3E (pixels), speed +0x40 / +0x44, sub-pixel +0x74, lock delay +0x71 (30 frames
+  sliding), spawn wait +0x72. Collision 0x302E (d0 = x, d1 = y; Z clear = the row under the piece is blocked).
+  Spawn 0x2BFC (its work from 0x2C0C: next -> current, a new next, x 48 / y 16, state + 1); lock 0x2F8C -> 0x3066.
+- Sprites: the 18 object sprite entries at 0x10E000 (0x80 each; +0 = first sprite - 1, +2 x, +4 y, +0x20 the
+  tiles; drawn by 0x14FA when +6 is set). P1 piece 0x10E000, NEXT 0x10E080; P2 0x10E480 / 0x10E500 (+0 set every
+  frame, 0x1828 / 0x186C); 0x10E600-0x10E800 = P2's objects; 0x10E880 never used (1P Plus's hold). Sprite set-up
+  list 0x100100 (0x2790: first - 1, SCB2, count - 1, x, y). Sprites 0x159-0x17C never drawn; P2's black panel is
+  sprite 0x138 (drawn over P2's NEXT spot).
