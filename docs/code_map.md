@@ -59,12 +59,26 @@ Each player area is 0x310 bytes (P1 0x100600-0x10090F, P2 0x100910-0x100C1F):
   59 spells "LAST"; levels 60-119 are a second pass (new layouts) over the same 6 stages' looks.
 - Level number +0x306; stage / floor derived at 0x2614 and 0x82E6. 60 -> a special scene (0x2642), 120 -> the
   ending (0x2662 -> 0x907C).
-- Stage-end scenes (sub-mode 0x10) use the well area: a god's dialogue, the tower map, then the brick-collapse
-  intro of the next floor.
+- **Player sub-modes** (+0x6C, dispatcher 0x19EA, table 0x19F6): 3-4 the character select (0x1B24 / 0x1BB0; Up /
+  Down swaps, A or a 320-frame timer confirms), 8 the level load (0x1E74), 12 playing (0x1FCA), 13 floor cleared
+  (0x2066: level + 1), 15 the bonus count (0x2168; floor +0x308 = 9 -> 16, else 25 = next floor), 16 the stage-end
+  scene (0x5C0A).
+- **The kid** +0x309: 0 Rad (boy), 1 Am (girl). Chosen at the start; the game swaps kids at level 60 (0x613C).
+- **Stage-end scenes** (sub-mode 16) use the well area: a god's dialogue (scene state +0x7A), then the tower map and
+  the next stage's brick-collapse intro. Each follows a script picked by stage (+0x307), + 6 for Am, 12 at level
+  120: English table 0x2C73A (Japanese 0x2B52A), words 0x01nn = the god says line nn, 0x00nn = the kid says line nn,
+  0x8000 = the god's **test**, 0xC000 = a special part (stage 6, the ending), 0x4000 = the end. Tests (a
+  platforming climb against a 50-count timer): stage 3 and 5 for each kid - Rad: Mars (after level 29), Jupiter
+  (49); Am: Uranus (89), Pluto (109).
+- The game-start how-to-play is game mode 1 (0x6D46: skipped by A or BIOS byte 0x10FD8B); its per-player setup
+  0x7A3A resets the floor byte (0x7A6E).
 
 ## Text - goal 7
 Font: a tall 8x16 font in the fix layer, top tile + bottom tile (+0x10): A-J 0xA56-0xA5F, K-Z 0xA70-0xA7F,
-`,` 0xA90 `.` 0xA91 `?` 0xA92 `!` 0xA93 `'` 0xC0B, space 0x420. Japanese characters are 16x16 (4 fix tiles).
+`,` 0xA90 `.` 0xA91 `?` 0xA92 `!` 0xA93 `'` 0xC0B, digits 0-9 0xA94-0xA9D, space 0x420 (palette 7 in the story).
+Japanese characters are 16x16 (4 fix tiles). The small 8x8 font (the copyright line, palette 0): A-Z 0xA00-0xA19,
+0-9 0xA1A-0xA23, `!` 0xA24 `(c)` 0xA25 `-` 0xA26 `.` 0xA27 `/` 0xA28 `?` 0xA29, an arrow 0xA2B.
+Fix rows on screen: row 2 is the top visible row (y = (row - 2) x 8), row 29 the bottom.
 - **Story** (0x8F24, region check 0x8F2A): Japanese table 0x2C244, English **0x2DBE4** - pointers to (VRAM addr,
   chars per line - 1, lines - 1, tile words). 13 entries (7 story captions, 4 how-to-play, 2 empty).
 - **Dialogue** (typed, 0x8DD4): Japanese 0x2B64E, English **0x2C86A** - pointers to (VRAM addr, attribute, tile

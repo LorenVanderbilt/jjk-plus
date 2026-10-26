@@ -1,1 +1,2 @@
 # name  save  what it shows (one recorded test a line: tests/clips/NAME.inp, played from sta/aes/SAVE.sta)
+menu  title  the title menu: OPTIONS (level select, gods' tests, BOY / GIRL), starting a game from it
