@@ -8,12 +8,13 @@ local CLIP = os.getenv("REGRESS_CLIP") == "1"
 local FRAMES = 300
 local SNAPS = {30, 150, 300}
 local EVERY = 30
-local HOLD = {             -- (first frame, last frame, input): some moves and presses (adjust for the game's controls)
+local HOLD = {             -- (first frame, last frame, input): moves, rotations (A) and a soft drop (Down)
     {60, 120, "P1 Left"}, {130, 190, "P1 Right"}, {200, 205, "P1 A"}, {230, 235, "P1 B"}, {260, 265, "P1 A"},
+    {270, 299, "P1 Down"},
 }
--- Not found yet for Puzzled (fill in once known - Blue's Journey's were 0x47C-0x490 and 0xE8A0-0xE8B0):
-local FAULT = {-1, -1}                -- the game's exception handlers spin here (an odd address, a bad opcode ...)
-local VBLANK_WAIT = {-1, -1}          -- where a healthy frame ends: the main loop waiting for the next one
+-- (docs/code_map.md; bus / address / illegal-instruction errors go to the BIOS instead, counted as "bios")
+local FAULT = {0x346, 0x347}          -- the game's exception handlers spin here (divide by zero, CHK, line A/F ...)
+local VBLANK_WAIT = {0x1222, 0x122F}  -- where a healthy frame ends: the main loop (0x1222) waiting for the next one
 local cpu = manager.machine.devices[":maincpu"]
 local joy = manager.machine.ioport.ports[":ctrl1:joy:JOY"]
 local frame, faults, pcs, bios, snaps, written = 0, 0, {}, 0, {}, false
@@ -27,8 +28,9 @@ local function report(err)
     local lo, hi = math.huge, 0
     for i = math.max(1, #pcs - 59), #pcs do lo = math.min(lo, pcs[i]); hi = math.max(hi, pcs[i]) end
     local stuck = #pcs >= 60 and hi - lo < 16 and not (lo >= VBLANK_WAIT[1] and hi <= VBLANK_WAIT[2])
-    h:write(string.format("frames %d\nfaults %d\nstuck %d\nbios %d\nlast_pc %06X\nsnaps %s\n", frame, faults,
-        stuck and 1 or 0, bios, pcs[#pcs] or 0, table.concat(snaps, " ")))
+    h:write(string.format("frames %d\nfaults %d\nstuck %d\nbios %d\nlast_pc %06X\nlast_pcs %06X-%06X\nsnaps %s\n",
+        frame, faults, stuck and 1 or 0, bios, pcs[#pcs] or 0, lo == math.huge and 0 or lo, hi,
+        table.concat(snaps, " ")))
     if err then h:write("error " .. tostring(err):gsub("\n", " ") .. "\n") end
     h:close()
 end
