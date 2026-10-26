@@ -6,3 +6,16 @@ mercury  boy_stage1_end  no input: end of stage 1 (Rad) - clear bonus, the god o
 moon  boy_stage2_end  no input: end of stage 2 (Rad) - clear bonus, the god of the Moon's scene
 gameover  boy_3-9_regen  no input: the stack tops out - CONTINUE countdown, game over, back to the attract loop (title, story)
 pause  boy_1-1  the debug pause menu: Start during play, moving through it, an action
+venus_sister  boy_stage4_end  no input: end of stage 4 (Rad) - clear bonus, the sister of the god of Venus's scene
+halfway  boy_stage6_end  no input: end of stage 6 (Rad) - WELCOME, waiting for the last (g)uest, the swap to Am, her first floor
+the_end  ending  no input: the last floor won (Am) - the sun god, the ending, the staff credits, name entry, BEST PLAYERS
+mars_win  mars_won  no input: Rad has just beaten the Mars test - the reward, the next stage
+jupiter_lost  jupiter_lose  no input: the Jupiter test's timer runs out (Rad) - the losing lines, the next stage
+uranus_lost  uranus_lose  no input: the Uranus test's timer runs out (Am) - the losing lines, the next stage
+uranus_win  uranus_won  no input: Am has just beaten the Uranus test - the reward, the next stage
+saturn_scene  saturn  no input: end of stage 1 in a girl-first game (Am) - the god of Saturn's scene
+venus_scene  venus  no input: end of stage 2 in a girl-first game (Am) - the god of Venus's scene
+lball  girl_lball_full  B one second in (scripted): Am fires the full L-BALL (lightning ball), then plays on
+neptune_scene  neptune  no input: the god of Neptune's scene (Am, girl-first game)
+halfway_girl  girl_stage6_end  no input: end of stage 6 in a girl-first game (Am) - the throne room, the swap to Rad, his first floor
+p2_join  p2_joins  no input: P2 pressed Start while P1 plays - P2's side starts up next to P1

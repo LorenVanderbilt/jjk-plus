@@ -40,9 +40,12 @@ C_NAMES = ["021-c1.c1", "021-c2.c2"]   # one pair: sprite tiles 0-0x1FFF
 # The program ROM (0x80000) ends in ~318 KB of unused 0xFF bytes after 0x3051D; new code goes here.
 FREE_START = 0x30600
 # Fix / sprite tiles that are blank in the ROMs AND never drawn by the game (prove it with a census of VRAM writes
-# through the attract cycle and play, and a poison test - see docs/lessons_from_blues_journey.md). None proven yet.
+# through the attract cycle and play, and a poison test - see docs/lessons_from_blues_journey.md).
+# Sprite tiles: proven 2026-10-26, listed in tools/free_sprite_tiles.txt (the tile pool, biggest stretch first).
+# Fix tiles: not proven yet (the census found ~1430 candidates - docs/code_map.md - no poison test so far).
 FIX_FREE_RANGES = []
-SPRITE_FREE_START, SPRITE_FREE_END = 1, 0          # (an empty run)
+SPRITE_FREE_START, SPRITE_FREE_END = 1, 0          # (an empty run - the free sprite tiles come from the pool file)
+FREE_SPRITE_TILES = os.path.join(ROOT, "tools", "free_sprite_tiles.txt")
 FRAME_TABLE = None
 FRAME_FREE_START, FRAME_FREE_END = 0, -1
 AS, LD, OBJCOPY = "m68k-neogeo-elf-as", "m68k-neogeo-elf-ld", "m68k-neogeo-elf-objcopy"
@@ -70,6 +73,11 @@ class Rom:
         self.free_fix_tiles = [t for a, b in FIX_FREE_RANGES for t in range(a, b + 1)]
         self.next_sprite_tile = SPRITE_FREE_START
         self.tile_pool = []          # more free sprite tiles (tile-pool frees them), used after the range above
+        if os.path.exists(FREE_SPRITE_TILES):     # the proven free sprite tiles, "FIRST-LAST count" a line
+            for line in open(FREE_SPRITE_TILES):
+                if line.strip() and not line.startswith("#"):
+                    first, last = (int(x, 16) for x in line.split()[0].split("-"))
+                    self.tile_pool.extend(range(first, last + 1))
         self.next_frame = FRAME_FREE_START
         self.log = []
 
@@ -229,7 +237,7 @@ class Rom:
         n = self.next_sprite_tile
         if n > SPRITE_FREE_END:
             if not self.tile_pool:
-                raise SystemExit("out of free sprite tiles (none proven free yet: see SPRITE_FREE_START / END)")
+                raise SystemExit("out of free sprite tiles (tools/free_sprite_tiles.txt is used up)")
             n = self.tile_pool.pop(0)
             self.put_sprite_tile(n, pixels, why)
             return n

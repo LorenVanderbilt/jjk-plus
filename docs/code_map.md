@@ -41,8 +41,13 @@ Each player area is 0x310 bytes (P1 0x100600-0x10090F, P2 0x100910-0x100C1F):
 
 ## Gameplay code - goals 5, 11
 - Piece control ~0x2D00-0x2FE2: soft drop if Down alone is held (0x2DCC); **A rotates** (0x2DF0: rotation + 1,
-  sound 0xD7, collision test 0x302E, nudges +-8 px if blocked, else undo); **B does nothing while falling**; left /
+  sound 0xD7, collision test 0x302E, nudges +-8 px if blocked, else undo); B: the L-BALL (below); left /
   right from +0x6A (0x2EA4, +-8 px). Landing 0x2F92 -> **0x3066 locks the piece into the grid**.
+- **B fires the L-BALL** (lightning ball) during play (0x1FDC: when the meter +0x304 >> 2 is non-zero; sound
+  (n - 12) then 0xF3; +0x81 = 1). The balloon's escape: when its y (object +0x0E) <= 32, +0x75 = 1 (0x3AB0);
+  sub-mode 12 then goes to 13 (0x2022).
+- **Piece states** (+0x6D, dispatcher 0x2AE2, table 0x2AEE): 0 set up (0x2B0A), 1 spawn (0x2BFC: next -> current,
+  x 48, y 16), 2 falling (0x2D60), 3 row clear (0x3176), 4 0x327C, 5 cells settling (0x32A8), 6 0x335A.
 - **Piece shapes at 0xA000**: 16 bytes (4x4) per (type x 4 + rotation); 7 types (I, T, L, J, S, Z, O), cell value =
   type + 1. Rotating the other way = rotation - 1. Next piece +0x73 -> current +0x6E (0x2C62); the attract demo uses
   scripted pieces (0xB25A).
@@ -126,5 +131,13 @@ floor 114. Plus RAM dumps every 60 frames in the 1P and 2P full runs.
 - About 2700 non-blank sprite tiles and 1600 non-blank fix tiles were never drawn: scenes not reached (e.g. the
   gods' "tests"), the BIOS-style 8x8 font (fix 0x21-0x7A), unreached Japanese glyphs, possibly cut content (story-
   style pictures near 0x18xx-0x1Axx that differ from the ones the story shows). Show the user before touching any.
-- Still to do before using any of it: a poison test (fill the candidates solid, replay every save and clip, free
-  only what changes nothing), and the user's saves of scenes the runs can't reach.
+- **Sprite tiles: proven** (2026-10-26) - **1010 free tiles in tools/free_sprite_tiles.txt** (hackbuild's tile
+  pool; biggest: 0x1EC9-0x1F45 and 0x1F49-0x1FC5, 125 each). The poison test: build the game with every candidate
+  filled with a loud stripe pattern, play every save and clip (tools/regress.py --no-build; never --accept), look
+  at what changed, find the tiles with a VRAM scan (every sprite's SCB1 entries - counting sticky / chained
+  sprites, which take the chain's height, and the 4 / 8 tiles of auto-animated ones), drop them, repeat until
+  nothing changes; then rebuild normally. It found blank tiles the game does show (the write census missed them):
+  the title logo's sprite block corners (0x1380-0x13C4, 0x1488, 0x14B6...), the L-BALL explosion (0x280-0x370),
+  the kids' continue-screen fall and splash (0x480-0x493, 0x5A0-0x5B3, 0x7A2-0x7E5) - whole stretches and their
+  sprite-sheet blocks were dropped. Three rounds; the last: 1010 tiles poisoned, 64 runs, nothing changed.
+- Fix tiles: not poison-tested yet (do the same before using any).
