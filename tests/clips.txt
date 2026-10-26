@@ -1,2 +1,8 @@
 # name  save  what it shows (one recorded test a line: tests/clips/NAME.inp, played from sta/aes/SAVE.sta)
 menu  title  the title menu: OPTIONS (level select, gods' tests, BOY / GIRL), starting a game from it
+girl_win  girl_1-1_win  no input: the last piece clears a row, the balloon escapes - the floor-clear sequence (Am)
+boy_win  boy_1-1_win  no input: the last piece clears a row, the balloon escapes - the floor-clear sequence (Rad)
+mercury  boy_stage1_end  no input: end of stage 1 (Rad) - clear bonus, the god of Mercury's scene, the tower map
+moon  boy_stage2_end  no input: end of stage 2 (Rad) - clear bonus, the god of the Moon's scene
+gameover  boy_3-9_regen  no input: the stack tops out - CONTINUE countdown, game over, back to the attract loop (title, story)
+pause  boy_1-1  the debug pause menu: Start during play, moving through it, an action
