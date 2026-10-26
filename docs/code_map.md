@@ -141,3 +141,14 @@ floor 114. Plus RAM dumps every 60 frames in the 1P and 2P full runs.
   the kids' continue-screen fall and splash (0x480-0x493, 0x5A0-0x5B3, 0x7A2-0x7E5) - whole stretches and their
   sprite-sheet blocks were dropped. Three rounds; the last: 1010 tiles poisoned, 64 runs, nothing changed.
 - Fix tiles: not poison-tested yet (do the same before using any).
+
+## Memory card and high scores
+- **Card save** (BIOS CARD 0xC00468, card present when 0x380000 bits 4-5 are clear): one 64-byte file, game 0x21,
+  sub 0, built at player +0x100 (0x8618 save, 0x869C load): a 20-byte title (0x8674 "JOY JOY KID", 0x8688 "PUZZLED")
+  and 4 slots at +0x114, 4 bytes each: L-BALL meter (word), level, kid. Sub-mode 24 (0x8342) = the save screen
+  after game over (SAVE TIME, YES / NO, STAGE x4 / EXIT; messages 0x40-0x4F, 0x57); sub-mode 2 (0x816A) = the load
+  screen at game start (LOAD TIME; message 0x55-0x56); slot cursor +0x156 (0x857C), screen step +0x85.
+- **High scores**: 0x100000, 10 entries x 16 bytes: +0 name (4 bytes, 3 used), +4 score (long), +8 level. Defaults
+  0x1044 (10 bytes each), set by BIOS USER command 0 (0x1020). MVS backup RAM (header 0x10E: 0x100000, 0x100
+  bytes); on AES not kept. Name entry: sub-modes 18-19 (0x233A, 0x239C; letter +0x104, position +0x105, name
+  +0x100, spots table 0x244A), insert 0x2454. BEST PLAYERS rows: 0x7792 (row positions 0x783C).
