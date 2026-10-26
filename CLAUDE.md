@@ -18,6 +18,10 @@ look at `../blues-journey-plus` (its patches, tools, TODO.md, git history) whene
 - **Commit and push only after the user confirms.** Commit messages end with the Co-Authored-By line the session
   gives. Keep `TODO.md` up to date as work is done - but it's local for now (git-excluded via `.git/info/exclude`,
   the user's call 2026-10-25): never commit it until they say so. (The GitHub remote is being set up by the user.)
+- **AES first, MVS untouched.** The AES version is the target. Avoid changing anything that affects the MVS game
+  (gate new code on the machine type), and tell the user before a change does. Anything that permanently changes
+  the AES version - overwriting text or graphics, rather than adding new ones in free space - needs their permission
+  first.
 - **New code goes in the newest / last patch. Never grow or shrink an earlier patch's code**: it moves every later
   patch's placed code, and save states (which hold return addresses into patch code) crash. Hook an old patch's
   code from the newest patch instead (find its bytes in the ROM by pattern). Text edits must keep their lengths.
