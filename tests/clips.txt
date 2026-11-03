@@ -30,3 +30,5 @@ big_vehicle  plus_early  1 PLAYER PLUS: the 24 x 24 airship in the well, its hit
 no_portrait  plus_prefloor  1 PLAYER PLUS: before the first floor - the NEXT box stays empty (no kid's portrait) until the first piece
 next_queue  plus_prefloor  1 PLAYER PLUS: the two pieces after NEXT, small, side by side under it - they move up as pieces spawn
 lightning  meter_full  1 PLAYER PLUS: the full LIGHTNING meter (beads, the bolt), then the L-BALL (D): the flash burns the beads back, the whole well flashes white
+game_over  plus_lose  1 PLAYER PLUS: losing a floor - the grey-out, CONTINUE and GAME OVER keep the new layout
+bonus_window  plus_floor_clear  1 PLAYER PLUS: CLEAR BONUS - the tower in the curtain window (never black), the airship on see-through tiles
