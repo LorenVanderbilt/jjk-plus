@@ -25,3 +25,4 @@ hard_drop  plus_1-1  1 PLAYER PLUS: hard drops (Up) with the landing sound
 floor_transition  title  1 PLAYER PLUS from the title: a floor played to the end - the brick curtain, CLEAR BONUS, the next floor sliding in (10 px well)
 lock_reset  plus_stage3_2  1 PLAYER PLUS: a landed piece slid and rotated on the ground - each move restarts its lock delay (up to 15)
 ghost  plus_stage4  1 PLAYER PLUS: the ghost piece - a pulsing outline where the falling piece will land, gone once it's down
+pause_ghost  plus_early  1 PLAYER PLUS: the pause menu in the well - the ghost switched off, a piece dropped, switched on again
