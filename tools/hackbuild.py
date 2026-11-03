@@ -42,8 +42,10 @@ FREE_START = 0x30600
 # Fix / sprite tiles that are blank in the ROMs AND never drawn by the game (prove it with a census of VRAM writes
 # through the attract cycle and play, and a poison test - see docs/lessons_from_blues_journey.md).
 # Sprite tiles: proven 2026-10-26, listed in tools/free_sprite_tiles.txt (the tile pool, biggest stretch first).
-# Fix tiles: not proven yet (the census found ~1430 candidates - docs/code_map.md - no poison test so far).
-FIX_FREE_RANGES = []
+# Fix tiles: 0xC32-0xCFF proven 2026-11-02 (blank in the S ROM, a census candidate - docs/code_map.md; poison test:
+# filled solid, all 88 regress runs the same). Other blank runs (0x2FF-0x320, 0x361-0x3DF, 0x407-0x4FF, 0xD07-...)
+# not tested yet.
+FIX_FREE_RANGES = [(0xC32, 0xCFF)]
 SPRITE_FREE_START, SPRITE_FREE_END = 1, 0          # (an empty run - the free sprite tiles come from the pool file)
 FREE_SPRITE_TILES = os.path.join(ROOT, "tools", "free_sprite_tiles.txt")
 FRAME_TABLE = None
