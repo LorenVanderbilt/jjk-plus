@@ -26,3 +26,4 @@ floor_transition  title  1 PLAYER PLUS from the title: a floor played to the end
 lock_reset  plus_stage3_2  1 PLAYER PLUS: a landed piece slid and rotated on the ground - each move restarts its lock delay (up to 15)
 ghost  plus_stage4  1 PLAYER PLUS: the ghost piece - a pulsing outline where the falling piece will land, gone once it's down
 pause_ghost  plus_early  1 PLAYER PLUS: the pause menu in the well - the ghost switched off, a piece dropped, switched on again
+big_vehicle  plus_early  1 PLAYER PLUS: the 24 x 24 airship in the well, its hitbox a whole block wide
