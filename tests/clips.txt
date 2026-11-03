@@ -28,3 +28,4 @@ ghost  plus_stage4  1 PLAYER PLUS: the ghost piece - a pulsing outline where the
 pause_ghost  plus_early  1 PLAYER PLUS: the pause menu in the well - the ghost switched off, a piece dropped, switched on again
 big_vehicle  plus_early  1 PLAYER PLUS: the 24 x 24 airship in the well, its hitbox a whole block wide
 no_portrait  plus_prefloor  1 PLAYER PLUS: before the first floor - the NEXT box stays empty (no kid's portrait) until the first piece
+next_queue  plus_prefloor  1 PLAYER PLUS: the two pieces after NEXT, small, side by side under it - they move up as pieces spawn
