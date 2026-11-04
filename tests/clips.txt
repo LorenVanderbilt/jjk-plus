@@ -33,3 +33,4 @@ lightning  meter_full  1 PLAYER PLUS: the full LIGHTNING meter (beads, the bolt)
 game_over  plus_lose  1 PLAYER PLUS: losing a floor - the grey-out, CONTINUE and GAME OVER keep the new layout
 bonus_window  plus_floor_clear  1 PLAYER PLUS: CLEAR BONUS - the tower in the curtain window (never black), the airship on see-through tiles
 smooth_fall  plus_early  1 PLAYER PLUS: pieces falling slowly - drawn at their exact height (a pixel at a time, no 2 px steps)
+logo  title  the title logo builds up shaded (balloon letters) from the star's sparkle on (AES)
