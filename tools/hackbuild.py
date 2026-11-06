@@ -37,6 +37,11 @@ P1_NAME = "021-p1.p1"
 S1_NAME = "021-s1.s1"
 M1_NAME = "021-m1.m1"   # the sound driver's Z80 ROM (its 0x0000-0xFFFF as the Z80 sees it, banks aside)
 C_NAMES = ["021-c1.c1", "021-c2.c2"]   # one pair: sprite tiles 0-0x1FFF
+# The AES set's C ROMs are bigger (the user, 2026-11-04: room for new art - the BackBit flash cart takes it): each
+# grows to AES_C_SIZE, adding blank tiles 0x2000-0x3FFF after the pool file's (handed out last, so nothing that was
+# placed before moves). The MVS set keeps the original size (MAME's joyjoy driver insists on it); its game never
+# shows the AES-only art.
+AES_C_SIZE = 0x100000
 # The program ROM (0x80000) ends in ~318 KB of unused 0xFF bytes after 0x3051D; new code goes here.
 FREE_START = 0x30600
 # Fix / sprite tiles that are blank in the ROMs AND never drawn by the game (prove it with a census of VRAM writes
@@ -69,8 +74,10 @@ class Rom:
         self.fix = bytearray(fix)          # the fix-layer ROM (S ROM): 32 bytes per 8x8 tile, 4 bits per pixel
         self.fix_orig = bytes(fix)
         # the sprite ROMs, {file name: contents}: c1/c2 hold tiles 0-0x3FFF, c3/c4 the rest
-        self.sprites = {n: bytearray(d) for n, d in (sprites or {}).items()}
-        self.sprites_orig = {n: bytes(d) for n, d in (sprites or {}).items()}
+        grow = lambda d: bytes(d) + bytes(max(0, AES_C_SIZE - len(d)))
+        self.c_orig_size = {n: len(d) for n, d in (sprites or {}).items()}
+        self.sprites = {n: bytearray(grow(d)) for n, d in (sprites or {}).items()}
+        self.sprites_orig = {n: grow(d) for n, d in (sprites or {}).items()}
         self.next_free = FREE_START
         self.free_fix_tiles = [t for a, b in FIX_FREE_RANGES for t in range(a, b + 1)]
         self.next_sprite_tile = SPRITE_FREE_START
@@ -80,6 +87,8 @@ class Rom:
                 if line.strip() and not line.startswith("#"):
                     first, last = (int(x, 16) for x in line.split()[0].split("-"))
                     self.tile_pool.extend(range(first, last + 1))
+        if sprites:                                  # the AES set's added tiles, last
+            self.tile_pool.extend(range(min(self.c_orig_size.values()) // 64, AES_C_SIZE // 64))
         self.next_frame = FRAME_FREE_START
         self.log = []
 
@@ -359,6 +368,8 @@ def write_aes_set(entries, patched):
     for info, data in entries:
         if info.filename.startswith(PREFIX):
             game[info.filename] = patched.get(info.filename, data)
+            if info.filename in C_NAMES:             # the AES set's bigger C ROMs
+                game[info.filename] += bytes(AES_C_SIZE - len(game[info.filename]))
     with zipfile.ZipFile(os.path.join(AES_DIR, GAME + ".zip"), "w", zipfile.ZIP_DEFLATED) as z:
         for name, data in sorted(game.items()):
             z.writestr(name, data)
@@ -393,7 +404,7 @@ def write_aes_set(entries, patched):
 			<dataarea name="ymsnd:adpcmb" size="0x80000">
 %s
 			</dataarea>
-			<dataarea name="sprites" size="0x100000">
+			<dataarea name="sprites" size="0x%x">
 %s
 %s
 			</dataarea>
@@ -402,7 +413,7 @@ def write_aes_set(entries, patched):
 </softwarelist>
 """ % (GAME, TITLE, YEAR, PUBLISHER,
        rom("021-p1.p1", "0x000000", "load16_word_swap"), rom("021-s1.s1", "0x000000"), rom("021-m1.m1", "0x000000"),
-       rom("021-v11.v11", "0x000000"), rom("021-v21.v21", "0x000000"),
+       rom("021-v11.v11", "0x000000"), rom("021-v21.v21", "0x000000"), 2 * AES_C_SIZE,
        rom("021-c1.c1", "0x000000", "load16_byte"), rom("021-c2.c2", "0x000001", "load16_byte"))
     open(os.path.join(AES_DIR, "neogeo.xml"), "w").write(xml)
     shutil.copy(src_bios, os.path.join(AES_DIR, "aes.zip"))
@@ -456,8 +467,8 @@ def main():
     patched = rom.patched_files()
     os.makedirs(OUT_DIR, exist_ok=True)
     with zipfile.ZipFile(os.path.join(OUT_DIR, GAME + ".zip"), "w", zipfile.ZIP_DEFLATED) as z:
-        for info, data in entries:
-            z.writestr(info.filename, patched.get(info.filename, data))
+        for info, data in entries:              # (the C ROMs at their original size: the AES-only tiles cut)
+            z.writestr(info.filename, patched.get(info.filename, data)[:len(data)])
     shutil.copy(os.path.join(ROOT, "roms", "neogeo.zip"), os.path.join(OUT_DIR, "neogeo.zip"))
     print("Built build/roms/%s.zip" % GAME)
     write_aes_set(entries, patched)
