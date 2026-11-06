@@ -35,3 +35,4 @@ bonus_window  plus_floor_clear  1 PLAYER PLUS: CLEAR BONUS - the tower in the cu
 smooth_fall  plus_early  1 PLAYER PLUS: pieces falling slowly - drawn at their exact height (a pixel at a time, no 2 px steps)
 logo  title  the title logo builds up shaded (balloon letters) from the star's sparkle on (AES)
 plus_halfway  plus_halfway  1 PLAYER PLUS: the halfway Sun God, no character select - straight to the girl's tower map (her portrait in its corner), the wall, her first floor
+plus_quit  boot  1 PLAYER PLUS from power-on: NEXT LEVEL to floor 2, then TITLE from the pause menu - GAME OVER keeps the floor as it was (gold row, NEXT box), then the title

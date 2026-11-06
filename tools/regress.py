@@ -65,6 +65,9 @@ def build():
     return [line for line in log if not line.startswith(("  ", "* ", "Applying ", "Built "))]
 
 
+BOOT = "boot"                           # tests/clips.txt's save for a test recorded from power-on
+
+
 def play(name, save, clip, now):
     """Play a save (and a clip, if it's a test); its snapshots and report go to now/name."""
     out = now / name
@@ -76,8 +79,10 @@ def play(name, save, clip, now):
                REGRESS_CLIP="1" if clip else "0")
     if name in LEVELS:                   # (tools/difficulty.lua, run by regress.lua, as ./run.sh with DIFFICULTY)
         env["HACK_DIFFICULTY"] = str(LEVELS[name])
-    cmd = ["mame", "aes", "-hash", "build/aes", "-rompath", "build/aes", "-cart", "joyjoy", "-state", save,
-           "-window", "-video", "none", "-sound", "none", "-nothrottle", "-skip_gameinfo", "-noautosave",
+    cmd = ["mame", "aes", "-hash", "build/aes", "-rompath", "build/aes", "-cart", "joyjoy"]
+    if save != BOOT:                     # (a test recorded from power-on: no save)
+        cmd += ["-state", save]
+    cmd += ["-window", "-video", "none", "-sound", "none", "-nothrottle", "-skip_gameinfo", "-noautosave",
            "-cfg_directory", str(OUT / "cfg"), "-nvram_directory", str(OUT / "nvram"),
            "-snapshot_directory", str(out), "-snapname", "%i", "-autoboot_script", "tools/regress.lua"]
     if clip:
@@ -99,7 +104,7 @@ def play(name, save, clip, now):
         problems.append("faulted (%s frames in the exception handlers)" % fields["faults"].strip())
     if int(fields["stuck"]):
         problems.append("stuck at 0x" + fields["last_pc"].strip())
-    if int(fields["bios"]) > 30:
+    if int(fields["bios"]) > 30 and save != BOOT:     # (from power-on: the BIOS's own start-up first)
         problems.append("in the BIOS for %s frames (a reset?)" % fields["bios"].strip())
     for i, f in enumerate(fields["snaps"].split()):
         snap = out / ("%04d.png" % i)
