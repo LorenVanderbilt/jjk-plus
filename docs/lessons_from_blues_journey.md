@@ -5,6 +5,10 @@ MAME and how to work. Addresses marked *(BJ)* are Blue's Journey's - Puzzled's o
 the hardware / tooling and carries over. See also `docs/neogeo_dev_notes.md` (community notes: sprite budget,
 wrap, sticky bit, interrupts).
 
+**Superseded for hardware / tools by `../neogeo-notes/findings.md`** (shared by all the Neo Geo projects, kept
+current - 2026-11-05). Two things below turned out wrong there: palette writes are *not* fine at any time (only in
+the vblank, or they streak on real hardware), and MAME 0.289's write taps do catch palette RAM.
+
 ## The hardware, as it mattered
 - **68000 program ROM** (`021-p1.p1`): stored byte-swapped in the file (hackbuild swaps it). The header's vectors:
   0x64 = vblank handler (Puzzled: 0x12C6). Free space = the 0xFF tail (Puzzled: 0x3051E-0x7FFFF).

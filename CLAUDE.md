@@ -5,6 +5,11 @@ the same way as the user's earlier project, Blue's Journey Plus (`../blues-journ
 is in `docs/lessons_from_blues_journey.md` (hardware, tools, techniques, gotchas) - read it before starting work, and
 look at `../blues-journey-plus` (its patches, tools, TODO.md, git history) whenever a technique is mentioned there.
 
+**Shared Neo Geo findings: `../neogeo-notes/findings.md`** - what all the user's Neo Geo projects have learned
+(real hardware, flash carts, MAME, tools). Read it before starting work. When you learn something that would help
+any Neo Geo project (not just this game), add it there, dated - and correct it where it's wrong. (It's its own git
+repo: commit only when the user says so.)
+
 ## How the project works
 - `roms/joyjoy.zip` (the original game, never modified or committed), `roms/neogeo.zip` (MVS BIOS), `roms/aes.zip`
   (ngdevkit's open AES BIOS). `tools/hackbuild.py` applies `patches/*.py` (in name order) and writes `build/roms/`
