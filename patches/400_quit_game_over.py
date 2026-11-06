@@ -12,7 +12,9 @@ DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - quitting from the pause menu:
 # And (the user, floor 2's gold row): patch 290 tidies GAME OVER's tower scene (21-24) - the blocks' chain cut after
 # column 7 and its column 0 blanked, the small next pieces put away. After a quit the floor's blocks are still on
 # that chain: the leftmost gold block turned to junk (the blank tile, animated) and the right-hand ones vanished.
-# After a quit, 290's scene check says "not the scene" (the small next pieces still put away).
+# After a quit, 290's scene check says "not the scene". And (the user, 1-2): NEXT's piece jumped to the right-hand
+# panel (the HUD's NEXT / HOLD read 290's copy of the sub-mode too): after a quit that copy says "play" as well - the
+# floor stays at GAME OVER just as it was (NEXT, HOLD, the small next pieces).
 FRAME_WORK = 0x126A             # jsr <patch 290's> (the main loop: the frame's game work)
 P1_SUB = 0x10066C
 PLAY, GAME_OVER = 12, 24
@@ -22,7 +24,6 @@ QUIT = 0x10C06A                 # spare RAM: 1 = at GAME OVER straight from play
 LAST_SUB = 0x10C06B             # spare RAM: P1's sub-mode last frame
 SUB_OBJECTS = 0x10C06C          # spare RAM: the sub-mode as the objects' test sees it
 SUB_FLOOR = 0x10C05E            # patch 290's copy (the well's checks)
-READY = 0x10C051                # patch 250's: the small next pieces shown
 SCENE_FIRST = 21                # patch 290's scene check: cmp.b #21,P1_SUB ; blo.w <not the scene>
 
 
@@ -61,8 +62,7 @@ def apply(rom):
         "    beq.s 1f\n"
         f"2:  cmp.b #{SCENE_FIRST},0x{P1_SUB:X}\n"  # (as it was: C = before the scene)
         "    rts\n"
-        f"1:  clr.b 0x{READY:X}\n"                   # a quit: not the scene (C set)
-        "    ori #1,%ccr\n"
+        "1:  ori #1,%ccr\n"                         # a quit: not the scene (C set)
         "    rts\n",
         why="1P Plus: GAME OVER's scene tidying skipped after a quit")
     rom.write(at, jsr(scene) + bytes.fromhex("6500") + (after - (at + 8)).to_bytes(2, "big", signed=True) +
@@ -87,6 +87,7 @@ def apply(rom):
         f"    tst.b 0x{QUIT:X}\n"
         "    beq.s 9f\n"
         f"    move.b #{PLAY},0x{SUB_OBJECTS:X}\n"
+        f"    move.b #{PLAY},0x{SUB_FLOOR:X}\n"
         "9:  rts\n",
         why="1P Plus: a quit to GAME OVER noted")
     rom.write(FRAME_WORK, jsr(code), expect=jsr(prev), why="the frame's game work: a quit noted (1P Plus)")
