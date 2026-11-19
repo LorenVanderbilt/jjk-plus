@@ -1,0 +1,283 @@
+{
+ "mars_scene_back": {
+  "chain": "002",
+  "rows": [
+   {
+    "left": "0E08:8C00",
+    "right": "0E0F:8C00",
+    "left_in": "0E09:8C00",
+    "right_in": "0E0E:8C00"
+   },
+   {
+    "left": "0E18:8C00",
+    "right": "0E1F:8C00",
+    "left_in": "0E19:8C00",
+    "right_in": "0E1E:8C00"
+   },
+   {
+    "left": "0E28:8C00",
+    "right": "0E2F:8C00",
+    "left_in": "0E29:8C00",
+    "right_in": "0E2E:8C00"
+   },
+   {
+    "left": "0E38:8C00",
+    "right": "0E3F:8C00",
+    "left_in": "0E39:8C00",
+    "right_in": "0E3E:8C00"
+   },
+   {
+    "left": "0E48:8C00",
+    "right": "0E4F:8C00",
+    "left_in": "0E49:8C00",
+    "right_in": "0E4E:8C00"
+   },
+   {
+    "left": "0E58:8B00",
+    "right": "0E5F:8B00",
+    "left_in": "0E59:8B00",
+    "right_in": "0E5E:8B00"
+   },
+   {
+    "left": "0E68:8B00",
+    "right": "0E6F:8B00",
+    "left_in": "0E69:8B00",
+    "right_in": "0E6E:8B00"
+   },
+   {
+    "left": "0D70:8000",
+    "right": "0D77:8000",
+    "left_in": "0D71:8000",
+    "right_in": "0D76:8000"
+   },
+   {
+    "left": "0D70:8000",
+    "right": "0D77:8000",
+    "left_in": "0D71:8000",
+    "right_in": "0D76:8000"
+   },
+   {
+    "left": "0D70:8000",
+    "right": "0D77:8000",
+    "left_in": "0D71:8000",
+    "right_in": "0D28:8008"
+   },
+   {
+    "left": "0D70:8000",
+    "right": "0D77:8000",
+    "left_in": "0D71:8000",
+    "right_in": "0D58:8008"
+   },
+   {
+    "left": "0D70:8000",
+    "right": "0D77:8000",
+    "left_in": "0D71:8000",
+    "right_in": "0D76:8000"
+   },
+   {
+    "left": "0D70:8000",
+    "right": "0D77:8000",
+    "left_in": "0D60:8000",
+    "right_in": "0D65:8000"
+   },
+   {
+    "left": "0D70:8000",
+    "right": "0D77:8000",
+    "left_in": "0D00:8008",
+    "right_in": "0D76:8000"
+   }
+  ],
+  "palettes": {
+   "8C": "0000 1ACC 6ACD 5BDD 1CDD 1DDD 2EDE 0000 0000 0000 0000 0000 0000 0000 0000 7013",
+   "8B": "0000 066A 077A 088A 099A 0AAA 4BBA 4CCA 4DDA 788B 699C 6AAD 6BBE 5CDF 5FFF 7013",
+   "80": "0000 4100 2200 4210 2310 4320 2420 4430 2530 0640 4330 2C80 6BB0 6850 0654 7013"
+  }
+ },
+ "mars_scene_front": {
+  "chain": "012",
+  "rows": [
+   {
+    "left": "0C00:8000",
+    "right": "0C07:8000",
+    "left_in": "0C01:8000",
+    "right_in": "0C06:8000"
+   },
+   {
+    "left": "0CFE:8000",
+    "right": "0CFE:8000",
+    "left_in": "0C16:8400",
+    "right_in": "0C17:8400"
+   },
+   {
+    "left": "0CFE:8000",
+    "right": "0CFE:8000",
+    "left_in": "0C26:8400",
+    "right_in": "0C27:8400"
+   },
+   {
+    "left": "0CFE:8000",
+    "right": "0CFE:8000",
+    "left_in": "0C36:8400",
+    "right_in": "0C37:8400"
+   },
+   {
+    "left": "0CFE:8000",
+    "right": "0CFE:8000",
+    "left_in": "0C46:8400",
+    "right_in": "0C47:8400"
+   },
+   {
+    "left": "0CFE:8000",
+    "right": "0CFE:8000",
+    "left_in": "0C56:8400",
+    "right_in": "0C57:8400"
+   },
+   {
+    "left": "0C0A:8400",
+    "right": "0C3F:8400",
+    "left_in": "0C66:8400",
+    "right_in": "0C3E:8400"
+   },
+   {
+    "left": "0C88:8400",
+    "right": "0C8F:8400",
+    "left_in": "0C89:8400",
+    "right_in": "0C8E:8400"
+   },
+   {
+    "left": "0CFE:8000",
+    "right": "0CFE:8000",
+    "left_in": "0CFE:8000",
+    "right_in": "0CFE:8000"
+   },
+   {
+    "left": "0CFE:8000",
+    "right": "0CFE:8000",
+    "left_in": "0CFE:8000",
+    "right_in": "0CFE:8000"
+   },
+   {
+    "left": "0CFE:8000",
+    "right": "0CFE:8000",
+    "left_in": "0CFE:8000",
+    "right_in": "0CFE:8000"
+   },
+   {
+    "left": "0CFE:8000",
+    "right": "0CFE:8000",
+    "left_in": "0CFE:8000",
+    "right_in": "0CFE:8000"
+   },
+   {
+    "left": "0CFE:8000",
+    "right": "0CFE:8000",
+    "left_in": "0CFE:8000",
+    "right_in": "0CFE:8000"
+   },
+   {
+    "left": "0CFE:8000",
+    "right": "0CFE:8000",
+    "left_in": "0CFE:8000",
+    "right_in": "0CFE:8000"
+   }
+  ],
+  "palettes": {
+   "80": "0000 4100 2200 4210 2310 4320 2420 4430 2530 0640 4330 2C80 6BB0 6850 0654 7013",
+   "84": "0000 1442 1552 1663 1774 7885 0AA7 0BB8 6CCA 6DDB 7FFE 2676 4797 39A8 4ACA 4BEC"
+  }
+ },
+ "mars_test_front": {
+  "chain": "012",
+  "rows": [
+   {
+    "left": "0D70:8000",
+    "right": "0D77:8000",
+    "left_in": "0D71:8000",
+    "right_in": "0D76:8000"
+   },
+   {
+    "left": "0D70:8000",
+    "right": "0D77:8000",
+    "left_in": "0D71:8000",
+    "right_in": "0D28:8008"
+   },
+   {
+    "left": "0D70:8000",
+    "right": "0D77:8000",
+    "left_in": "0D71:8000",
+    "right_in": "0D58:8008"
+   },
+   {
+    "left": "0D66:8000",
+    "right": "0D6D:8000",
+    "left_in": "0D67:8000",
+    "right_in": "0D6C:8000"
+   },
+   {
+    "left": "0D70:8000",
+    "right": "0D77:8000",
+    "left_in": "0D71:8000",
+    "right_in": "0D76:8000"
+   },
+   {
+    "left": "0D70:8000",
+    "right": "0D77:8000",
+    "left_in": "0D00:8008",
+    "right_in": "0D76:8000"
+   },
+   {
+    "left": "0D70:8000",
+    "right": "0D77:8000",
+    "left_in": "0D30:8008",
+    "right_in": "0D76:8000"
+   },
+   {
+    "left": "0D70:8000",
+    "right": "0D77:8000",
+    "left_in": "0D71:8000",
+    "right_in": "0D76:8000"
+   },
+   {
+    "left": "0D70:8000",
+    "right": "0D77:8000",
+    "left_in": "0D71:8000",
+    "right_in": "0D76:8000"
+   },
+   {
+    "left": "0D70:8000",
+    "right": "0D77:8000",
+    "left_in": "0D71:8000",
+    "right_in": "0D28:8008"
+   },
+   {
+    "left": "0D70:8000",
+    "right": "0D77:8000",
+    "left_in": "0D71:8000",
+    "right_in": "0D58:8008"
+   },
+   {
+    "left": "0D70:8000",
+    "right": "0D77:8000",
+    "left_in": "0D71:8000",
+    "right_in": "0D76:8000"
+   },
+   {
+    "left": "0D70:8000",
+    "right": "0D77:8000",
+    "left_in": "0D60:8000",
+    "right_in": "0D65:8000"
+   },
+   {
+    "left": "0D7C:9100",
+    "right": "0D7E:9100",
+    "left_in": "0D7D:9100",
+    "right_in": "0D7D:9100"
+   }
+  ],
+  "palettes": {
+   "80": "0000 4100 2200 4210 2310 4320 2420 4430 2530 0640 4330 2C80 6BB0 6850 0654 7013",
+   "91": "0000 2333 5464 0686 78A8 7ACA 2CEC 1EFD 7FFF 0000 0000 0000 0000 0000 0000 7013"
+  }
+ },
+ "god": 2
+}
