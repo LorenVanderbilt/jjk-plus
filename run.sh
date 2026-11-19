@@ -10,8 +10,9 @@
 # Personal defaults go in local.cfg (not committed), a shell file.
 # To record a play session so it can be replayed exactly later (saved to recordings/NAME.inp):
 #   ./run.sh -- -record NAME.inp     (recordings are mode-specific)
-# Controls (MAME defaults): 1 = Start, 5 = Select (AES) / insert coin (MVS), arrows = move,
-# Left Ctrl/Alt/Space/Shift = A/B/C/D, Tab = MAME menu, Esc = quit.
+# Controls: 1 = Start, 5 = Select (AES) / insert coin (MVS), arrows = move, Z X C V = A B C D
+# (../neogeo-notes/tools/mame/neogeo-keys.cfg), M = save (sta/aes/new_NN.sta - savekey.lua beside it),
+# Tab = MAME menu, Esc = quit. (A probe's own -autoboot_script after -- replaces the M key.)
 cd "$(dirname "$0")" || exit 1
 mode=aes
 bios=""
@@ -31,6 +32,6 @@ python3 tools/hackbuild.py $build_args || exit 1
 mkdir -p recordings
 if [ "$mode" = aes ]; then
     [ -f build/aes/neogeo.xml ] || { echo "No AES build (need roms/aes.zip) - use --mvs, or see tools/hackbuild.py"; exit 1; }
-    exec mame aes -hash build/aes -rompath build/aes -cart joyjoy $bios -input_directory recordings -window -skip_gameinfo -nowaitvsync "$@"
+    exec mame aes -hash build/aes -rompath build/aes -cart joyjoy $bios -input_directory recordings -window -skip_gameinfo -nowaitvsync -ctrlrpath ../neogeo-notes/tools/mame -ctrlr neogeo-keys -autoboot_script ../neogeo-notes/tools/mame/savekey.lua "$@"
 fi
-exec mame joyjoy -rompath build/roms $bios -input_directory recordings -window -skip_gameinfo -nowaitvsync "$@"
+exec mame joyjoy -rompath build/roms $bios -input_directory recordings -window -skip_gameinfo -nowaitvsync -ctrlrpath ../neogeo-notes/tools/mame -ctrlr neogeo-keys -autoboot_script ../neogeo-notes/tools/mame/savekey.lua "$@"
