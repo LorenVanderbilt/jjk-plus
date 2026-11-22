@@ -100,6 +100,14 @@ Heard in the census runs: 00 07 18 20 23 25 26 28 29 2D-30 32-37 40-44 46 4F 60 
 F1 F3 F6. Also sent by the code: 01 17 47 52 61 63 78 E7 FD FE FF. Known: 07 at boot, 7F on a reset request, 20 when
 the attract loop starts, D7 rotate, D9 row clear, 18 then 40 / 41 when cells fall (0x3310), E8 / EB (Japan) and
 EE / F1 (export) are per-player voices picked by the table at 0x8BAA.
+- **What each command plays** (measured 2026-11-21: each alone from silence, a Lua write tap on the sound CPU's YM2610
+  ports 4-7 - key-ons and ADPCM sample addresses; patches/460_sound_test.py has the lists): songs = FM (0x02,
+  0x23-0x4F less 0x24 0x31 0x47 0x4B 0x4E, 0x5F = 0x02 again); 0x60-0x65 and 0x7F = SSG effects; 0x80-0x8A = one
+  ADPCM-B sample each (the songs' long instrument notes), 0x8B-0xBF past that table (junk); 0xC0-0xFF = one
+  ADPCM-A sample each, in address order: 0xC0-0xD6 the songs' drums / instrument hits, from 0xD7 (0x200) effects
+  and voices (0xF2, 0xF7-0xFA also in songs). Voices (speech in their spectrograms): 0xE8 / 0xEB Japanese Rad / Am,
+  0xEE / 0xF1 English Rad / Am (table 0x8BAA: region pair + kid). Copies: 0xE9 0xEA 0xEC 0xED 0xEF 0xF0 = 0xE4,
+  0xFF = 0xFE, 0xD5 = 0xD3; 0x47 = 0xFB + 0xFC. 106 commands are silent.
 
 ## Display
 - **The gray side bars**: BIOS FIX_CLEAR fills the fix layer with tile 0x20 and the game only overwrites the inner

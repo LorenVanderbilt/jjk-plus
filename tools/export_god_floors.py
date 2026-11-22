@@ -7,6 +7,7 @@
     <god>_test_front.png (and _test_back)          a test's layers, for the gods with one
     ref_<god>_scene.png, ref_<god>_test.png         the screen as the game shows it, for reference (not read back)
     <god>_layout.json                               which tile is at each row's edges, the colours, the god's number
+                                                    (--columns adds every column's tiles, the pictures left alone)
 
 Each layer picture is 136 x 224 (the 128 px picture with 4 px each side), see-through where the layer has nothing;
 the original's dark edge strip (8 px inside each edge tile) is cleared - paint the 12 px each side. A god's files that
@@ -117,16 +118,79 @@ def ref(save, n, frame, path):
     write_rgba(path, [line[x - MARGIN:x + 128 + MARGIN] for line in shot])
 
 
+def add_columns(rom, name, save, test):
+    """--columns: each layout row gets all 8 columns' tile words ("cols") and their palettes, from the dump (made
+    if it isn't in build/god_floors) at the row's chain_row - the pictures are left alone (patch 470 uses these for
+    the user's painting inside the edges). Prints, per picture, the squares that differ from the game's tiles."""
+    layout_path = os.path.join(ART, name + "_layout.json")
+    layout = json.load(open(layout_path))
+    txt = os.path.join(OUT, save + ".txt")
+    frames = read_dump(txt) if os.path.exists(txt) else dump(save)
+    for part, n in [("scene", 0)] + ([("test", 1)] if test else []):
+        for side, head in (("back", "002"), ("front", "012")):
+            pname = "%s_%s_%s" % (name, part, side)
+            if pname not in layout or n >= len(frames):
+                continue
+            _, _, cols = frames[n]["chains"][head]
+            pal = frames[n]["pal"]
+            entry = layout[pname]
+            pic = read_rgba(os.path.join(ART, pname + ".png"))
+            differ = 0
+            for i, row in enumerate(entry["rows"]):
+                r = row.get("chain_row", i)
+                row["cols"] = ["%04X:%04X" % cols[c][r] for c in range(8)]
+                for c in range(8):
+                    p = cols[c][r][1] >> 8
+                    entry["palettes"].setdefault("%02X" % p, " ".join("%04X" % w for w in pal[p * 16:p * 16 + 16]))
+                for c in range(1, 7):
+                    t, a = cols[c][r]
+                    px = rom.sprite_tile(t | ((a >> 4) & 15) << 16)
+                    if a & 1:
+                        px = [line[::-1] for line in px]
+                    if a & 2:
+                        px = px[::-1]
+                    x0 = MARGIN + 16 * c
+                    for yy in range(16):
+                        want = [((neo_to_rgb(pal[(a >> 8) * 16 + v]), 255) if v else None) for v in px[yy]]
+                        got = pic[i * 16 + yy][x0:x0 + 16]
+                        if any((w is None and g[1]) or (w is not None and tuple(g) != w) for w, g in zip(want, got)):
+                            differ += 1
+                            break
+            print("  %s: %d squares inside the edges differ from the game's tiles" % (pname, differ))
+    with open(layout_path, "w") as f:
+        json.dump(layout, f, indent=1)
+
+
+def read_dump(path):
+    frames, cur, chain = [], None, None
+    for line in open(path):
+        w = line.split()
+        if w[0] == "frame":
+            cur = {"god": int(w[5]), "chains": {}}
+            frames.append(cur)
+        elif w[0] == "chain":
+            chain = cur["chains"][w[1]] = (int(w[3], 16), int(w[5], 16), [])
+        elif w[0] == "col":
+            chain[2].append([tuple(int(v, 16) for v in c.split(":")) for c in w[2:]])
+        elif w[0] == "pal":
+            cur["pal"] = [int(v, 16) for v in w[1:]]
+    return frames
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--force", action="store_true", help="overwrite a god's files (losing any painting in them)")
     ap.add_argument("--only", help="just this god")
+    ap.add_argument("--columns", action="store_true", help="add every column's tiles to the layouts (see add_columns)")
     args = ap.parse_args()
     with zipfile.ZipFile(h.ORIG_ZIP) as z:
         rom = h.Rom(h.swap_pairs(z.read(h.P1_NAME)), b"", {n: z.read(n) for n in h.C_NAMES})
     os.makedirs(ART, exist_ok=True)
     for name, save, test in GODS:
         if args.only and name != args.only:
+            continue
+        if args.columns:
+            add_columns(rom, name, save, test)
             continue
         layout_path = os.path.join(ART, name + "_layout.json")
         if os.path.exists(layout_path) and not args.force:
