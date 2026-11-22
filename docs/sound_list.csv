@@ -1,6 +1,6 @@
 number (hex),type (measured),length (s),where the game uses it,your name for it
 02,music,7+,the Neo Geo boot (BIOS eye-catcher) music,
-23,music,7+,heard in play,
+23,music,7+,the ending (after floor 120),
 25,music,7+,game start (character select),
 26,music,7+,floor music (stage 1),
 27,music,7+,,
