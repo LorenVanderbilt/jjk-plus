@@ -36,3 +36,4 @@ smooth_fall  plus_early  1 PLAYER PLUS: pieces falling slowly - drawn at their e
 logo  title  the title logo builds up shaded (balloon letters) from the star's sparkle on (AES)
 plus_halfway  plus_halfway  1 PLAYER PLUS: the halfway Sun God, no character select - straight to the girl's tower map (her portrait in its corner), the wall, her first floor
 plus_quit  boot  1 PLAYER PLUS from power-on: NEXT LEVEL to floor 2, then TITLE from the pause menu - GAME OVER keeps the floor as it was (gold row, NEXT box), then the title
+plus_select  title  1 PLAYER PLUS character select (stop-gap, patch 510): Right AMY, Left ROD, Right, A - the girl's map and first floor
