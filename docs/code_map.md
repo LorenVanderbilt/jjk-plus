@@ -77,6 +77,16 @@ Each player area is 0x310 bytes (P1 0x100600-0x10090F, P2 0x100910-0x100C1F):
   (49); Am: Uranus (89), Pluto (109).
 - The game-start how-to-play is game mode 1 (0x6D46: skipped by A or BIOS byte 0x10FD8B); its per-player setup
   0x7A3A resets the floor byte (0x7A6E).
+  How it runs (found 2026-11-28): P2's area (fp 0x100910) runs the caption side - its step +0xFA (table 0x6DC4:
+  0x6DD4 set-up, 0x6E7E first demo, 0x6EC6 second, 0x6F3E end), a timer +0xEE (0x400 frames, then 0x180), captions
+  via 0x8F24 (story entries 7-10) at timer 0x280 / 0x380; it starts objects (slots 0x100638 + 0x100 each: type in
+  +0x1F, on in +0x1E) - types 14, 15, 17, 16, 19 for the first demo, 14, 15, 17, 19, 18 for the second (the stick,
+  the buttons, the kids). P1 (fp 0x100600) plays the demo with +0xF8 = 3 (first) / 4 (second: 0x1006F8 = 4,
+  0x10064E = 0x1200): its well from 0xB29A + 512 x (mode - 1), its pieces from 0xB25A[mode - 1][+0xF9], and its
+  presses from a script (0x7AD0, each frame): table 0x7B3A[mode - 1] (mode 3: 0x80C2, mode 4: 0x8162), entries
+  (frame word, directions byte, buttons byte) - when the frame count +0xEA reaches an entry's frame, +0x69 (presses)
+  = its buttons byte and +0x68 / +0x6A = its directions & 2 / & 12, for that frame only. The 1P Plus controls read
+  +0x69 too (bit 0 Up, 4 A, 5 B, 6 C, 7 D - patch 100), so a script can press them all.
 
 ## Text - goal 7
 Font: a tall 8x16 font in the fix layer, top tile + bottom tile (+0x10): A-J 0xA56-0xA5F, K-Z 0xA70-0xA7F,

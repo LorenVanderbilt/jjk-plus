@@ -37,3 +37,4 @@ logo  title  the title logo builds up shaded (balloon letters) from the star's s
 plus_halfway  plus_halfway  1 PLAYER PLUS: the halfway Sun God, no character select - straight to the girl's tower map (her portrait in its corner), the wall, her first floor
 plus_quit  boot  1 PLAYER PLUS from power-on: NEXT LEVEL to floor 2, then TITLE from the pause menu - GAME OVER keeps the floor as it was (gold row, NEXT box), then the title
 plus_select  title  1 PLAYER PLUS character select (stop-gap, patch 510): Right AMY, Left ROD, Right, A - the girl's map and first floor
+plus_how_to_play  plus_how_to_play  1 PLAYER PLUS how-to-play: the lesson level (well at the left, the kids pressing the pad's buttons - the boy pops to D, the girl hops to C), captions, the L-BALL's sphere, the ship's quieter putter

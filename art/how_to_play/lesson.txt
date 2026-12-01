@@ -1,0 +1,6 @@
+# The 1 PLAYER PLUS how-to-play's lesson level (read by patches/580_plus_how_to_play.py).
+# The well: art/how_to_play/lesson_well.png - a painted copy of well_template.png (copy blocks from the key onto
+# the grid; rows above the screen stay empty). Until it's there, the original first demo's well is used.
+# The pieces: the falling blocks in order - I T L J S Z O (spaces between them; as many as the lesson needs -
+# after the last one they start again from the first).
+pieces: J T O I L Z
