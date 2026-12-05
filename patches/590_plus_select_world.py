@@ -809,6 +809,250 @@ def apply(rom):
     no_whoosh_when_the_build_up_is_skipped(rom)
     name_entry_blocks_dimmed(rom)
     shadows_through_the_name_entry(rom)
+    how_to_play_fade_out(rom)
+
+
+HTP_FADE = False                # the how-to-play's end: True = a fade out to black; False = a clean cut to black (the
+                                # user, 2026-12-05: "i dont like the fade, can we just do a clean cut")
+HTP_FADE_STEP_FRAMES = 2        # (the fade) frames per brightness step (16 steps: 2 = about half a second)
+HTP_SHOW_AFTER = 2              # frames the black holds once the select is up (its first frame had a black strip)
+HTP_STATE = 0x10CDBC            # spare RAM: 0, 1 fading, 2 black (the select being put together)
+HTP_COUNT = 0x10CDBD            # spare RAM: frames into the fade (then: frames since the select came up)
+HTP_CLEARED = 0x10CDBE          # spare RAM: 512-byte pieces of the second colour bank cleared (16: all)
+HTP_HOLD = 0x10CDBF             # spare RAM: frames black (a limit: shown again after 120 whatever happens)
+
+
+def how_to_play_fade_out(rom):
+    """The user (2026-12-05, option A): the how-to-play -> character select changeover showed ~4 frames of the screen
+    being taken apart and the select put together (the game does it while the picture is drawn) - whether the
+    how-to-play was skipped (A) or ran out. Now, as the select's own exit: the how-to-play fades to black, the black
+    holds while the game changes over, and the select shows once it's up.
+      * The end waits: the how-to-play ends when its timer (238(a6)) is 0 (0x6F3E: tst.w ; bne.w <not yet>) - that
+        test made a call that says "not yet" until the fade is black.
+      * The fade: the screen's colours (every palette it shows - the game's from its colour table, patch 580's
+        pictures', patch 550's shadow), a step darker every HTP_FADE_STEP_FRAMES frames, written into bank 0 (half
+        of them each frame, from tables made here) in the vblank, after this patch's own colours.
+      * The black: the second colour bank, cleared beforehand a piece a frame while the how-to-play is up, shown
+        (the CPU's palette writes go there too meanwhile); then bank 0 again with the faded colours put back and
+        the select's game colours (its ships, kids) written there from the table (as the select fades use them).
+    Hooked into this patch's own vblank code (its last jump: so after its colours and before the game's vblank
+    work). 1P Plus on the AES only (the ORIGINAL GAME's how-to-play as it was)."""
+    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    plus, top_mode, mine = 0x10C036, 0x100546, MINE
+    # the palettes the how-to-play shows (measured in MAME through a whole demo) and their colours
+    def table(n):
+        return [rom.u16(GAME_COLOURS + 32 * n + 2 * c) for c in range(1, 16)]
+    sources = {n: table(n) for n in [0x00, 0x07] + list(range(0x10, 0x20)) + [0x23, 0x50, 0x51, 0x52, 0x60, 0x72,
+                                                                             0xA0]}
+    box580 = 0x400000 + 0x0D * 32 + 2              # patch 580: its boxes' 2 colours in palette 0x0D, its pictures'
+    hits = [a for a in range(0x30600, len(rom.data) - 20, 2)   # in a list (lea art_pals(pc) after them)
+            if rom.u16(a) == 0x33FC and rom.u32(a + 4) == box580 and rom.u16(a + 8) == 0x33FC
+            and rom.u32(a + 12) == box580 + 2 and rom.u16(a + 16) == 0x41FA]
+    assert len(hits) == 1, "patch 580's colours: %d found" % len(hits)
+    a = hits[0]
+    sources[0x0D] = [rom.u16(a + 2), rom.u16(a + 10)] + table(0x0D)[2:]
+    p = a + 18 + int.from_bytes(rom.data[a + 18:a + 20], "big", signed=True)
+    while rom.u32(p):
+        n, rest = divmod(rom.u32(p) - 0x400002, 32)
+        assert rest == 0
+        sources[n] = [rom.u16(p + 4 + 2 * c) for c in range(15)]
+        p += 34
+    shown550, first550 = 0x10CE00, 0x400000 + 0xF4 * 32 + 2     # patch 550's shadow colour (590's vblank writes it)
+    hits = [h for h in range(0x30600, len(rom.data) - 16, 2) if rom.u16(h) == 0x4A39 and rom.u32(h + 2) == shown550
+            and rom.data[h + 6] == 0x60 and rom.u16(h + 8) == 0x0C79 and rom.u32(h + 12) == first550]
+    assert len(hits) == 1, hits
+    sources[0xF4] = [rom.u16(hits[0] + 10)] * 15
+    # a patch's vblank recolour in a 1P Plus floor (sub-modes 8-15: palettes 0x10 / 0x26, after this code each frame):
+    # tst.b PLUS ; beq.s ; tst.b SYSTEM_MODE ; bne.s ; cmp.b #8 ; bcs.s ; cmp.b #15 ; bhi.s ; move.w #c,<palette> ...
+    gate = bytes.fromhex("4A390010C036") 
+    recolour = [h for h in range(0x30600, len(rom.data) - 40, 2) if rom.data[h:h + 6] == gate
+                and rom.data[h + 6] == 0x67 and rom.data[h + 8:h + 14] == bytes.fromhex("4A390010FD82")
+                and rom.data[h + 16:h + 20] == bytes.fromhex("0C390008") and rom.u16(h + 36) == 0x33FC]
+    assert len(recolour) == 1, "the floor's recolour (palettes 0x10 / 0x26): %d found" % len(recolour)
+    r = recolour[0] + 36
+    while rom.u16(r) == 0x33FC:
+        n, c = divmod(rom.u32(r + 4) - 0x400000, 32)
+        sources.setdefault(n, table(n))[c // 2 - 1] = rom.u16(r + 2)
+        r += 8
+    pals = sorted(sources)
+    every = [n for n in pals if n in (0x0C, 0x0D, 0x0E, 0x0F, 0xF4) or n >= 0xF8]   # (590's vblank rewrites these
+    others = [n for n in pals if n not in every]                                     # each frame, before this)
+    halves = (every + others[:len(others) // 2], every + others[len(others) // 2:])
+    print("  (the how-to-play fade's palettes: %s)" % " ".join("%02X" % n for n in pals))
+
+    def scaled(c, k):                  # brightness k of 16 (590's fade: the 4-bit channels, no low bits)
+        r, g, b = (c >> 8) & 15, (c >> 4) & 15, c & 15
+        f = lambda v: (v * k + 8) // 16
+        return f(r) << 8 | f(g) << 4 | f(b)
+    words = lambda ws: "".join("    .word %s\n" % ", ".join("0x%04X" % w for w in ws[i:i + 15])
+                               for i in range(0, len(ws), 15))
+    level_data = "".join(f"lv{k}_{h}:\n" + words([scaled(c, k) for n in halves[h] for c in sources[n]])
+                         for k in range(1, 16) for h in (0, 1))
+    full_data = "".join(f"full_{h}:\n" + words([c for n in halves[h] for c in sources[n]]) for h in (0, 1))
+    select_pals = (0x46, 0x47, 0x48, 0x30, 0x32)  # the select's game colours (as its fades use: FADE_PALETTES)
+    select_data = "sel:\n" + words([c for n in select_pals for c in table(n)])
+    lists = "".join(f"list_{h}:\n" + "".join("    .long 0x%X\n" % (0x400002 + 32 * n) for n in halves[h])
+                    + "    .long 0\n" for h in (0, 1))
+    lists += "list_sel:\n" + "".join("    .long 0x%X\n" % (0x400002 + 32 * n) for n in select_pals) + "    .long 0\n"
+    # brightness for frame d1 of the fade: 15 - d1 / steps (0: black); its tables: lv<k>_<half>
+    level_table = "levels:\n" + "".join(f"    .long lv{k}_0, lv{k}_1\n" for k in range(15, 0, -1))
+    if not HTP_FADE:                   # (the cut: no fade tables - the code that reads them isn't reached)
+        level_data = "".join(f"lv{k}_{h}:\n" for k in range(1, 16) for h in (0, 1))
+
+    # 590's vblank code ends: movem.l (sp)+,d0-d3/a0-a3 ; jmp <the rest of the vblank>
+    tail = [h for h in range(0x30600, len(rom.data) - 12, 2) if rom.data[h:h + 6] == bytes.fromhex("4CDF0F0F4EF9")]
+    assert len(tail) == 1, "patch 590's vblank code's last jump: %d found" % len(tail)
+    rest = rom.u32(tail[0] + 6)
+    steps = HTP_FADE_STEP_FRAMES
+    vb = rom.place_code(f"""
+    tst.b 0x{SYSTEM_MODE:X}
+    bne.w 99f
+    tst.b 0x{plus:X}
+    beq.w 99f
+    movem.l %d0-%d2/%a0-%a2,-(%sp)
+    move.b 0x{HTP_STATE:X},%d0
+    bne.s 20f
+    cmp.b #1,0x{top_mode:X}            | idle: the second bank cleared a piece a frame while the how-to-play's up
+    bne.s 10f
+    bsr.w clear_piece
+    bra.w 90f
+10: clr.b 0x{HTP_CLEARED:X}
+    bra.w 90f
+20: clr.b 0x{METER_PENDING:X}          | (patch 390's colours held off meanwhile)
+    clr.b 0x{GHOST_PENDING:X}
+    cmp.b #1,%d0
+    bne.w 40f
+    cmp.b #1,0x{top_mode:X}            | (the how-to-play gone some other way: the colours put back)
+    bne.w 41f
+    bsr.w clear_piece                  | the fade (once the bank's clear)
+    bne.w 90f
+{'' if HTP_FADE else '    bra.w 30f                          | (no fade: straight to black)'}
+    moveq #0,%d1
+    move.b 0x{HTP_COUNT:X},%d1
+    addq.b #1,0x{HTP_COUNT:X}
+    move.w %d1,%d2
+    divu #{steps},%d2
+    cmp.w #15,%d2
+    bhs.s 30f
+    lsl.w #3,%d2
+    lea levels(%pc),%a0
+    btst #0,%d1
+    beq.s 21f
+    move.l 4(%a0,%d2.w),%a0
+    lea list_1(%pc),%a1
+    bra.s 22f
+21: move.l (%a0,%d2.w),%a0
+    lea list_0(%pc),%a1
+22: bsr.w copy
+    bra.w 90f
+30: move.b #2,0x{HTP_STATE:X}          | black: the second bank shown
+    clr.b 0x{HTP_COUNT:X}
+    clr.b 0x{HTP_HOLD:X}
+    bra.s 45f
+40: addq.b #1,0x{HTP_HOLD:X}           | the black: until the select's been up HTP_SHOW_AFTER frames
+    cmp.b #120,0x{HTP_HOLD:X}
+    bhs.w 41f
+    tst.b 0x{mine:X}
+    beq.s 45f
+    addq.b #1,0x{HTP_COUNT:X}
+    cmp.b #{HTP_SHOW_AFTER},0x{HTP_COUNT:X}
+    bls.s 45f
+41: lea full_0(%pc),%a0                | shown again: bank 0, the colours put back, the select's
+    lea list_0(%pc),%a1
+    bsr.s copy
+    lea full_1(%pc),%a0
+    lea list_1(%pc),%a1
+    bsr.s copy
+    lea sel(%pc),%a0
+    lea list_sel(%pc),%a1
+    bsr.s copy
+    clr.b 0x{HTP_STATE:X}
+    clr.b 0x{HTP_CLEARED:X}
+    bra.s 90f
+45: move.b %d0,0x3A000F
+90: movem.l (%sp)+,%d0-%d2/%a0-%a2
+99: jmp 0x{rest:X}
+
+copy:                                  | a0: colours, a1: palette list (15 colours each, into bank 0)
+    move.l (%a1)+,%d0
+    beq.s 9f
+    move.l %d0,%a2
+    move.l (%a0)+,(%a2)+
+    move.l (%a0)+,(%a2)+
+    move.l (%a0)+,(%a2)+
+    move.l (%a0)+,(%a2)+
+    move.l (%a0)+,(%a2)+
+    move.l (%a0)+,(%a2)+
+    move.l (%a0)+,(%a2)+
+    move.w (%a0)+,(%a2)+
+    bra.s copy
+9:  rts
+
+clear_piece:                           | the second bank: its next 512 bytes cleared; Z clear while some is left
+    moveq #0,%d0
+    move.b 0x{HTP_CLEARED:X},%d0
+    cmp.b #16,%d0
+    bhs.s 2f
+    move.b %d0,0x3A000F
+    lsl.w #8,%d0
+    add.w %d0,%d0
+    lea 0x400000,%a0
+    add.w %d0,%a0
+    moveq #0,%d1
+    moveq #15,%d2
+1:  move.l %d1,(%a0)+
+    move.l %d1,(%a0)+
+    move.l %d1,(%a0)+
+    move.l %d1,(%a0)+
+    move.l %d1,(%a0)+
+    move.l %d1,(%a0)+
+    move.l %d1,(%a0)+
+    move.l %d1,(%a0)+
+    dbf %d2,1b
+    move.b %d0,0x3A001F
+    addq.b #1,0x{HTP_CLEARED:X}
+    moveq #1,%d0
+    rts
+2:  moveq #0,%d0
+    rts
+    .even
+{lists}{level_table}{level_data}{full_data}{select_data}""", why="1P Plus how-to-play: its fade out to black (the vblank)")
+    rom.write(tail[0] + 4, bytes.fromhex("4EF9") + vb.to_bytes(4, "big"),
+              expect=bytes.fromhex("4EF9") + rest.to_bytes(4, "big"),
+              why="patch 590's vblank code: on through the how-to-play's fade")
+
+    # the end waits for the fade: tst.w 238(a6) ; bne.w <not yet> -> jsr <check> ; bne.s <not yet>
+    at = 0x6F3E
+    old = bytes.fromhex("4A6E00EE" "66000052")
+    check = rom.place_code(f"""
+    tst.w 238(%a6)
+    bne.s 9f                           | (not yet: Z clear)
+    tst.b 0x{SYSTEM_MODE:X}
+    bne.s 8f
+    tst.b 0x{plus:X}
+    beq.s 8f
+    cmp.b #2,0x{HTP_STATE:X}           | black: on to the select
+    beq.s 8f
+    tst.b 0x{HTP_STATE:X}
+    bne.s 7f
+    move.b #1,0x{HTP_STATE:X}          | the fade starts
+    clr.b 0x{HTP_COUNT:X}
+7:  and.b #0xFB,%ccr                   | (Z clear: not yet)
+    rts
+8:  or.b #4,%ccr                       | (Z set: the end)
+9:  rts
+""", why="1P Plus how-to-play: its end waits for the fade out")
+    rom.write(at, jsr(check) + bytes.fromhex("6650"), expect=old,
+              why="the how-to-play's end: after its fade out (1P Plus)")
+    hold = rom.place_code(f"""
+    tst.b 0x{HTP_STATE:X}              | (the how-to-play's fade: these two left to it - Z set: skipped)
+    bne.s 1f
+    tst.b 0x{plus:X}
+    rts
+1:  or.b #4,%ccr
+    rts
+""", why="the floor's recolour: not during the how-to-play's fade (1P Plus)")
+    rom.write(recolour[0], jsr(hold), expect=gate, why="the floor's recolour: held off during the how-to-play's fade")
 
 
 NAME_DIM = 0.4                  # 1P Plus name entry after losing a floor: the well's blocks at this brightness (1 = as
