@@ -805,6 +805,37 @@ def apply(rom):
     assert len(hits) == 1, hits
     rom.write(hits[0] + 6, b"\x60", expect=b"\x67",
               why="patch 360 undone: the halfway character select back in 1 PLAYER PLUS (the user, 2026-12-04)")
+    ending_layout_from_its_first_frame(rom)
+
+
+def ending_layout_from_its_first_frame(rom):
+    """The user (2026-12-05): the ending's first 2 frames showed the old score panel. On the frame P1's sub-mode
+    goes 25 -> 26, patch 290's copy of it (SUB_FRAME, which patches 130 / 170 read) said 26, and patch 500's
+    "say 12 in the ending" didn't run until the next frame - so the HUD dropped for a frame and the game's own panel
+    text showed. Now the copy itself says 12 in the ending (and the small next pieces are put away, as 500 does).
+    Hooked at 290's copy (patch 435's stub, called with jsr + 2 nops)."""
+    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    sub_frame, p1_sub, plus, ready = 0x10C05F, 0x10066C, 0x10C036, 0x10C051
+    copy = bytes.fromhex("13F9") + p1_sub.to_bytes(4, "big") + sub_frame.to_bytes(4, "big")
+    calls = [a for a in range(0x30600, len(rom.data) - 10, 2)
+             if rom.data[a:a + 2] == b"\x4E\xB9" and rom.data[a + 6:a + 10] == bytes.fromhex("4E714E71")
+             and copy in rom.data[rom.u32(a + 2):rom.u32(a + 2) + 96]]
+    assert len(calls) == 1, "patch 435's stub for the frame's copy of the sub-mode: %d found" % len(calls)
+    stub = rom.u32(calls[0] + 2)
+    code = rom.place_code(f"""
+    jsr 0x{stub:X}
+    tst.b 0x{SYSTEM_MODE:X}
+    bne.s 9f
+    tst.b 0x{plus:X}
+    beq.s 9f
+    cmp.b #26,0x{p1_sub:X}
+    bne.s 9f
+    move.b #12,0x{sub_frame:X}         | the ending: "a floor" to patches 130 / 170 from its first frame
+    clr.b 0x{ready:X}
+9:  rts
+""", why="1P Plus ending: the new layout from its very first frame")
+    rom.write(calls[0], jsr(code), expect=jsr(stub),
+              why="patch 290's copy of the sub-mode: the ending says 'a floor' at once (1P Plus)")
 
 
 def lower_the_ships(rom):
