@@ -808,6 +808,7 @@ def apply(rom):
     ending_layout_from_its_first_frame(rom)
     no_whoosh_when_the_build_up_is_skipped(rom)
     name_entry_blocks_dimmed(rom)
+    shadows_through_the_name_entry(rom)
 
 
 NAME_DIM = 0.4                  # 1P Plus name entry after losing a floor: the well's blocks at this brightness (1 = as
@@ -915,6 +916,38 @@ def best_players_flash_in_the_vblank(rom):
 9:  rts
 """, why="BEST PLAYERS' new entry flash (1P Plus): written in the vblank")
     rom.write(vblank, jsr(code), expect=jsr(prev), why="the vblank: BEST PLAYERS' new entry flash (1P Plus)")
+
+
+def shadows_through_the_name_entry(rom):
+    """The user (2026-12-05): the NEXT pieces' drop shadows (patch 550) vanished when the name entry came up - 550
+    shows them only in P1 sub-modes 8-12 (in the scenes the game uses NEXT's sprites for the kid). Now also through
+    the grey-out and the name entry after a lost floor (17-20, not after the ending - the pieces are put away
+    there). 550's check (cmp.b #8 ; blo.s ; cmp.b #12 ; bhi.s ; moveq #1,d3) made one call."""
+    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    p1_sub, after_ending = 0x10066C, 0x10CC0A
+    sub = p1_sub.to_bytes(4, "big")
+    hits = [h for h in range(0x30600, len(rom.data) - 24, 2)
+            if rom.data[h:h + 4] == bytes.fromhex("0C390008") and rom.data[h + 4:h + 8] == sub
+            and rom.data[h + 8] == 0x65 and rom.data[h + 10:h + 14] == bytes.fromhex("0C39000C")
+            and rom.data[h + 14:h + 18] == sub and rom.data[h + 18] == 0x62 and rom.u16(h + 20) == 0x7601]
+    assert len(hits) == 1, "patch 550's floor check: %d found" % len(hits)
+    at = hits[0]
+    code = rom.place_code(f"""
+    cmp.b #8,0x{p1_sub:X}
+    blo.s 9f
+    cmp.b #12,0x{p1_sub:X}
+    bls.s 1f
+    cmp.b #17,0x{p1_sub:X}             | the grey-out and the name entry after a lost floor
+    blo.s 9f
+    cmp.b #20,0x{p1_sub:X}
+    bhi.s 9f
+    tst.b 0x{after_ending:X}
+    bne.s 9f
+1:  moveq #1,%d3
+9:  rts
+""", why="1P Plus: the pieces' shadows through the grey-out and the name entry too")
+    rom.write(at, jsr(code) + bytes.fromhex("4E71") * 8, expect=bytes(rom.data[at:at + 22]),
+              why="patch 550's floor check: the grey-out and the name entry too (1P Plus)")
 
 
 def no_whoosh_when_the_build_up_is_skipped(rom):
