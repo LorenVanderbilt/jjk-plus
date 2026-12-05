@@ -810,6 +810,7 @@ def apply(rom):
     name_entry_blocks_dimmed(rom)
     shadows_through_the_name_entry(rom)
     how_to_play_fade_out(rom)
+    balloon_colour_in_the_vblank(rom)
 
 
 HTP_FADE = False                # the how-to-play's end: True = a fade out to black; False = a clean cut to black (the
@@ -1531,3 +1532,37 @@ fade_copy:                             | d0: brightness 0-16, d3 bit 0: which ha
     .even
 """ + lists, why="the vblank: the shadow, how-to-play and select colours first")
     rom.write(VBLANK_START, jsr(code), expect=jsr(prev), why="the vblank: 1P Plus's colours first (550 / 580 / 590)")
+
+
+BALLOON_PENDING = 0x10CDC0      # spare RAM: 1 when the balloon's colour 12 waits for the vblank
+
+
+def balloon_colour_in_the_vblank(rom):
+    """TODO (2026-12-04, the user OK'd 2026-12-05): patch 220 (the big balloon, 1P Plus) checks the balloon's colour 12
+    (palette 0x22) and sets the user's dark blue when it's the original brown - from the main loop, now and then
+    while the picture is drawn (MAME line 109, a floor clear): colours read or written then can show as a static
+    line on real hardware. Its check + write (cmp.w ; bne.s ; move.w - 18 bytes) now just leave a note, and the
+    check + write are done in the vblank."""
+    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    colour12, old_colour = 0x400000 + 0x22 * 32 + 12 * 2, 0x3951
+    hits = [h for h in range(0x30600, len(rom.data) - 20, 2)
+            if rom.u16(h) == 0x0C79 and rom.u16(h + 2) == old_colour and rom.u32(h + 4) == colour12
+            and rom.data[h + 8] == 0x66 and rom.u16(h + 10) == 0x33FC and rom.u32(h + 14) == colour12]
+    assert len(hits) == 1, "patch 220's colour 12 check: %d found" % len(hits)
+    at = hits[0]
+    new_colour = rom.u16(at + 12)
+    rom.write(at, bytes.fromhex("13FC0001") + BALLOON_PENDING.to_bytes(4, "big") + bytes.fromhex("4E71") * 5,
+              expect=bytes(rom.data[at:at + 18]), why="patch 220's balloon colour: a note for the vblank (1P Plus)")
+    vblank = 0x1308
+    assert rom.u16(vblank) == 0x4EB9
+    prev = rom.u32(vblank + 2)
+    code = rom.place_code(f"""
+    tst.b 0x{BALLOON_PENDING:X}
+    beq.s 9f
+    clr.b 0x{BALLOON_PENDING:X}
+    cmp.w #0x{old_colour:X},0x{colour12:X}
+    bne.s 9f
+    move.w #0x{new_colour:X},0x{colour12:X}
+9:  jmp 0x{prev:X}
+""", why="1P Plus: the balloon's colour 12 (the vblank)")
+    rom.write(vblank, jsr(code), expect=jsr(prev), why="the vblank: the balloon's colour 12 (1P Plus)")
