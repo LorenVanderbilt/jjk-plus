@@ -807,6 +807,114 @@ def apply(rom):
               why="patch 360 undone: the halfway character select back in 1 PLAYER PLUS (the user, 2026-12-04)")
     ending_layout_from_its_first_frame(rom)
     no_whoosh_when_the_build_up_is_skipped(rom)
+    name_entry_blocks_dimmed(rom)
+
+
+NAME_DIM = 0.4                  # 1P Plus name entry after losing a floor: the well's blocks at this brightness (1 = as
+                                # they are, 0 = black) so the white letters read over them (the user picked 0.4)
+NAME_DIM_PALETTES = (0x21, 0x50)   # the well's sprites' palettes then (the grey blocks; 0x50 the other well sprites)
+NAME_DIMMED = 0x10CDB0          # spare RAM: 1 while they're dimmed
+
+
+def name_entry_blocks_dimmed(rom):
+    """The user (2026-10-26 / 2026-12-05, option 1 of the preview): in 1 PLAYER PLUS the name entry after a lost
+    floor (P1 sub-mode 19, not after the ending - patch 530's AFTER_ENDING) is printed over the greyed-out well, and
+    the white letters ran into the grey blocks. Their palettes are dimmed while it's up, put back after. Written in
+    the vblank (the hook patches 270 / 390 / 590 use); the colours from the game's colour table, never read back
+    from the video chip (unreliable on real hardware) - the game never changes these two during the name entry."""
+    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    vblank, p1_sub, plus, after_ending = 0x1308, 0x10066C, 0x10C036, 0x10CC0A
+
+    def dim(c):
+        rgb = [((c >> s) & 15) * 2 + ((c >> b) & 1) for s, b in ((8, 14), (4, 13), (0, 12))]   # 5 bits each
+        r, g, b = [int(v * NAME_DIM) for v in rgb]
+        return (r & 1) << 14 | (g & 1) << 13 | (b & 1) << 12 | (r >> 1) << 8 | (g >> 1) << 4 | (b >> 1)
+
+    normal = [rom.u16(GAME_COLOURS + 32 * p + 2 * c) for p in NAME_DIM_PALETTES for c in range(1, 16)]
+    dimmed = [dim(c) for c in normal]
+    words = lambda ws: ", ".join("0x%04X" % w for w in ws)
+    copies = "".join(f"""
+    lea 0x{0x400000 + 32 * p + 2:X},%a1
+    moveq #14,%d1
+1{i}: move.w (%a0)+,(%a1)+
+    dbf %d1,1{i}b""" for i, p in enumerate(NAME_DIM_PALETTES))
+    assert rom.u16(vblank) == 0x4EB9
+    prev = rom.u32(vblank + 2)
+    code = rom.place_code(f"""
+    jsr 0x{prev:X}
+    tst.b 0x{SYSTEM_MODE:X}
+    bne.s 9f
+    tst.b 0x{plus:X}
+    beq.s 9f
+    movem.l %d0-%d1/%a0-%a1,-(%sp)
+    moveq #0,%d0                       | dimmed wanted: the name entry after a lost floor...
+    move.b 0x{p1_sub:X},%d1
+    cmp.b #19,%d1
+    bne.s 1f
+    tst.b 0x{after_ending:X}
+    bne.s 2f
+    moveq #1,%d0
+    bra.s 2f
+1:  tst.b 0x{NAME_DIMMED:X}            | ...and on through 20-22 (the well stays up a few frames into CONTINUE;
+    beq.s 2f                           | nothing CONTINUE shows uses these two)
+    cmp.b #20,%d1
+    blo.s 2f
+    cmp.b #22,%d1
+    bhi.s 2f
+    moveq #1,%d0
+2:  cmp.b 0x{NAME_DIMMED:X},%d0
+    beq.s 8f
+    move.b %d0,0x{NAME_DIMMED:X}
+    lea normal(%pc),%a0
+    tst.b %d0
+    beq.s 3f
+    lea dimmed(%pc),%a0
+3:{copies}
+8:  movem.l (%sp)+,%d0-%d1/%a0-%a1
+9:  rts
+normal: .word {words(normal)}
+dimmed: .word {words(dimmed)}
+""", why="1P Plus name entry: the well's blocks dimmed (the vblank)")
+    rom.write(vblank, jsr(code), expect=jsr(prev), why="the vblank: the name entry's dimmed blocks (1P Plus)")
+    best_players_flash_in_the_vblank(rom)
+
+
+FLASH_PENDING = 0x10CDB1        # spare RAM: 1 when the new entry's colours wait for the vblank
+FLASH_COLOURS = 0x10CDB2        # spare RAM: those 5 colours (to 0x10CDBB)
+
+
+def best_players_flash_in_the_vblank(rom):
+    """The user (2026-12-05, real hardware): BEST PLAYERS after a game with a new entry showed a static line near
+    the top. The new entry's row flashes: the main loop writes 5 colours of palette 0x0A (colours 10-14, 0x400154)
+    each frame (0x7868) - mid-screen, lines 27-31 in MAME. In 1 PLAYER PLUS (AES) they go to RAM instead and are
+    written in the vblank (the hook above). (ORIGINAL GAME and the MVS as they were.)"""
+    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    vblank, plus, at, colours = 0x1308, 0x10C036, 0x7868, 0x400154
+    redirect = rom.place_code(f"""
+    lea 0x{colours:X},%a0
+    tst.b 0x{SYSTEM_MODE:X}
+    bne.s 9f
+    tst.b 0x{plus:X}
+    beq.s 9f
+    move.b #1,0x{FLASH_PENDING:X}
+    lea 0x{FLASH_COLOURS:X},%a0
+9:  rts
+""", why="BEST PLAYERS' new entry flash (1P Plus): its colours to RAM, for the vblank")
+    rom.write(at, jsr(redirect), expect=bytes.fromhex("41F9") + colours.to_bytes(4, "big"),
+              why="BEST PLAYERS' new entry flash: where its colours go (1P Plus: RAM)")
+    assert rom.u16(vblank) == 0x4EB9
+    prev = rom.u32(vblank + 2)
+    code = rom.place_code(f"""
+    jsr 0x{prev:X}
+    tst.b 0x{FLASH_PENDING:X}
+    beq.s 9f
+    clr.b 0x{FLASH_PENDING:X}
+    move.l 0x{FLASH_COLOURS:X},0x{colours:X}
+    move.l 0x{FLASH_COLOURS + 4:X},0x{colours + 4:X}
+    move.w 0x{FLASH_COLOURS + 8:X},0x{colours + 8:X}
+9:  rts
+""", why="BEST PLAYERS' new entry flash (1P Plus): written in the vblank")
+    rom.write(vblank, jsr(code), expect=jsr(prev), why="the vblank: BEST PLAYERS' new entry flash (1P Plus)")
 
 
 def no_whoosh_when_the_build_up_is_skipped(rom):
