@@ -5,6 +5,7 @@
 --   REGRESS_CLIP=1: a recorded clip plays the input (MAME -playback); a snapshot every EVERY frames until it ends
 local REPORT = os.getenv("REGRESS_REPORT")
 local CLIP = os.getenv("REGRESS_CLIP") == "1"
+if os.getenv("REGRESS_SCRIPT") then dofile(os.getenv("REGRESS_SCRIPT")) end   -- a test's helper (tests/clips.txt script=)
 local FRAMES = 300
 local SNAPS = {30, 150, 300}
 local EVERY = 30

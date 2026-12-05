@@ -811,6 +811,7 @@ def apply(rom):
     shadows_through_the_name_entry(rom)
     how_to_play_fade_out(rom)
     balloon_colour_in_the_vblank(rom)
+    name_entry_underscores(rom)
 
 
 HTP_FADE = False                # the how-to-play's end: True = a fade out to black; False = a clean cut to black (the
@@ -1566,3 +1567,89 @@ def balloon_colour_in_the_vblank(rom):
 9:  jmp 0x{prev:X}
 """, why="1P Plus: the balloon's colour 12 (the vblank)")
     rom.write(vblank, jsr(code), expect=jsr(prev), why="the vblank: the balloon's colour 12 (1P Plus)")
+
+
+UNDERSCORES_ON = 0x10CDC1       # spare RAM: 1 while the name entry's underscores are drawn
+UNDERSCORE_ROW = 18             # fix row under the letters (row 17 in 1P Plus)
+UNDERSCORE_COLS = (18, 19, 20, 21)   # the 4 letter slots once moved one column right (centred under NAME ENTRY)
+UNDERSCORE_BLANK = 0x2407       # what that row holds during the name entry (put back after)
+UNDERSCORE_LINE = (1, 5)        # the underscore's first and last pixel (0-7): 5 px, shorter than a letter
+UNDERSCORE_Y = 1                # its pixel row in the tile (a pixel of shadow under it)
+UNDERSCORE_COLOUR, UNDERSCORE_SHADOW = 0xC, 0x1   # the font's own colours (its lower band, its shadow)
+USER_MODE, TOP_MODE = 0x10FDAF, 0x100546
+
+
+def name_entry_underscores(rom):
+    """Item 15 (2026-12-05, the user's pick: shorter, centred on the 4 slots - not END - 1P Plus only): the 1P Plus
+    name entry's 4 letters move one column right, so the 4 slots sit centred under NAME ENTRY, and a short
+    underscore marks each slot. Patch 090's cursor-spot picker (its lea of patch 530's moved-up spots) and patch
+    530's B-back lea of its own copy now pick a copy one column right in 1P Plus; the vblank draws the underscores
+    (straight to the fix layer) during sub-mode 19 in a 1P Plus game, and blanks them after."""
+    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    pattern = bytes.fromhex("41F8244A" "4A390010FD82" "6606" "41F9")
+    at = rom.data.find(pattern)
+    assert at > 0 and rom.data.find(pattern, at + 2) < 0, "patch 090's spot picker"
+    lea = at + len(pattern) - 2
+    spots_up = rom.u32(lea + 2)
+    old = [rom.u16(spots_up + 2 * i) for i in range(5)]
+    plus = [s + 32 for s in old]
+    plus_spots = rom.place_code("    dc.w " + ", ".join("0x%04X" % s for s in plus) + "\n",
+                                why="1P Plus name entry: the cursor's spots, one column right")
+    pick = rom.place_code(f"""
+    lea 0x{spots_up:X},%a0
+    tst.b 0x{PLUS:X}
+    beq.s 9f
+    lea 0x{plus_spots:X},%a0
+9:  rts
+""", why="1P Plus name entry: pick the spots one column right")
+    rom.write(lea, jsr(pick), expect=bytes(rom.data[lea:lea + 6]), why="patch 090's spot picker: 1P Plus's spots")
+    # patch 530's B-back: add.w d0,d0 ; lea spots(pc),a0 ; move.w (a0,d0.w),d0 ; moveq #36,d1
+    words = b"".join(s.to_bytes(2, "big") for s in old)
+    hits = []
+    for h in range(0x30600, len(rom.data) - 16, 2):
+        if rom.u16(h) == 0xD040 and rom.u16(h + 2) == 0x41FA and rom.data[h + 6:h + 12] == bytes.fromhex("303000007224"):
+            target = h + 4 + (rom.u16(h + 4) ^ 0x8000) - 0x8000
+            if rom.data[target:target + 10] == words:
+                hits.append(h)
+    assert len(hits) == 1, "patch 530's B-back lea: %d found" % len(hits)
+    back = rom.place_code(f"""
+    add.w %d0,%d0
+    lea 0x{spots_up:X},%a0
+    tst.b 0x{PLUS:X}
+    beq.s 9f
+    lea 0x{plus_spots:X},%a0
+9:  rts
+""", why="1P Plus name entry: B-back's spots, one column right")
+    rom.write(hits[0], jsr(back), expect=bytes(rom.data[hits[0]:hits[0] + 6]),
+              why="patch 530's B-back: 1P Plus's spots")
+
+    x0, x1 = UNDERSCORE_LINE
+    px = [[0] * 8 for _ in range(8)]
+    for x in range(x0, x1 + 1):
+        px[UNDERSCORE_Y][x] = UNDERSCORE_COLOUR
+        px[UNDERSCORE_Y + 1][x + 1] = UNDERSCORE_SHADOW
+    tile = rom.add_fix_tile(px, why="1P Plus name entry: the underscore")
+    cells = [0x7000 + c * 32 + UNDERSCORE_ROW for c in UNDERSCORE_COLS]
+    draw = lambda word: "".join(f"    move.w #0x{a:X},0x3C0000\n    move.w #0x{word:X},0x3C0002\n" for a in cells)
+    vblank = 0x1308
+    assert rom.u16(vblank) == 0x4EB9
+    prev = rom.u32(vblank + 2)
+    code = rom.place_code(f"""
+    tst.b 0x{PLUS:X}
+    beq.s 1f
+    cmp.b #2,0x{USER_MODE:X}
+    bne.s 1f
+    cmp.b #2,0x{TOP_MODE:X}
+    blo.s 1f
+    cmp.b #3,0x{TOP_MODE:X}
+    bhi.s 1f
+    cmp.b #19,0x{P1_SUB:X}
+    bne.s 1f
+{draw(tile)}    move.b #1,0x{UNDERSCORES_ON:X}
+    bra.s 9f
+1:  tst.b 0x{UNDERSCORES_ON:X}
+    beq.s 9f
+    clr.b 0x{UNDERSCORES_ON:X}
+{draw(UNDERSCORE_BLANK)}9:  jmp 0x{prev:X}
+""", why="1P Plus name entry: the underscores (the vblank)")
+    rom.write(vblank, jsr(code), expect=jsr(prev), why="the vblank: the name entry's underscores (1P Plus)")

@@ -40,6 +40,8 @@ TIMEOUT = 300                    # seconds a run may take (a save alone ~10, a c
 
 
 LEVELS = {}   # tests played at a difficulty: {name: LEVEL 1-8} (a "level=N" after the save in tests/clips.txt)
+SCRIPTS = {}  # tests played with a helper Lua script: {name: path} (a "script=PATH" after the save, e.g. the
+              # tools/probes/high_score.lua the clip was recorded with - regress.lua runs it first)
 
 
 def clips():
@@ -48,9 +50,12 @@ def clips():
     for line in CLIPS.read_text().splitlines():
         if line.strip() and not line.startswith("#"):
             name, save, what = line.split(None, 2)
-            if what.startswith("level="):
-                level, what = what.split(None, 1)
-                LEVELS[name] = int(level[len("level="):])
+            while what.startswith(("level=", "script=")):
+                option, what = what.split(None, 1)
+                if option.startswith("level="):
+                    LEVELS[name] = int(option[len("level="):])
+                else:
+                    SCRIPTS[name] = option[len("script="):]
             tests[name] = (save, what)
     return tests
 
@@ -79,6 +84,8 @@ def play(name, save, clip, now):
                REGRESS_CLIP="1" if clip else "0")
     if name in LEVELS:                   # (tools/difficulty.lua, run by regress.lua, as ./run.sh with DIFFICULTY)
         env["HACK_DIFFICULTY"] = str(LEVELS[name])
+    if name in SCRIPTS:                  # (run by regress.lua before its own frame notifier)
+        env["REGRESS_SCRIPT"] = str(ROOT / SCRIPTS[name])
     cmd = ["mame", "aes", "-hash", "build/aes", "-rompath", "build/aes", "-cart", "joyjoy"]
     if save != BOOT:                     # (a test recorded from power-on: no save)
         cmd += ["-state", save]
