@@ -34,7 +34,8 @@ game_over  plus_lose  1 PLAYER PLUS: losing a floor - the grey-out, CONTINUE and
 bonus_window  plus_floor_clear  1 PLAYER PLUS: CLEAR BONUS - the tower in the curtain window (never black), the airship on see-through tiles
 smooth_fall  plus_early  1 PLAYER PLUS: pieces falling slowly - drawn at their exact height (a pixel at a time, no 2 px steps)
 logo  title  the title logo builds up shaded (balloon letters) from the star's sparkle on (AES)
-plus_halfway  plus_halfway  1 PLAYER PLUS: the halfway Sun God, no character select - straight to the girl's tower map (her portrait in its corner), the wall, her first floor
 plus_quit  boot  1 PLAYER PLUS from power-on: NEXT LEVEL to floor 2, then TITLE from the pause menu - GAME OVER keeps the floor as it was (gold row, NEXT box), then the title
 plus_select  title  1 PLAYER PLUS character select (stop-gap, patch 510): Right AMY, Left ROD, Right, A - the girl's map and first floor
 plus_how_to_play  plus_how_to_play  1 PLAYER PLUS how-to-play: the lesson level (well at the left, the kids pressing the pad's buttons - the boy pops to D, the girl hops to C), captions, the L-BALL's sphere, the ship's quieter putter
+plus_select2  plus_before_select  1 PLAYER PLUS character select in the story's world (patch 590): the meadow, the banner, the brown frame and name round the highlighted kid, the shadows bobbing, the 25 s limit; the fade out to the map
+plus_halfway2  plus_halfway  1 PLAYER PLUS halfway select (patch 590): after the Sun God the select comes back (no fade in for now), the finished kid gone, the other picked after 5 s (A sooner); the fade out to the girl's map

@@ -1,0 +1,1094 @@
+NAME = "plus-select-world"
+DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the character select in the story's world: its sky and mountains drifting, its hills, the user's tall tower, a near meadow"
+
+# The user (2026-11-30, from mock-ups): patch 510's character select set in the world of the story intro, close to the
+# ground - from the back:
+#  * the story's sky, clouds and snowy mountains (its back layer, picture 92: 28 x 8, palette 0x6E; 448 px wide, its
+#    first and last columns plain sky, so it wraps), drifting slowly left (DRIFT); below it the sky's haze colour;
+#  * the story's green hills (picture 93, the front layer: 32 x 14, palette 0x6F), raised to HILLS_Y (the user:
+#    "higher" - mock-up right), from its column HILLS_X (left of the little tower in it), still;
+#  * the user's taller tower (their ending redraw, art/tower_exterior/pieces/ending_lifting.png, palette 0xB5 as in
+#    patch 570) at full size where patch 510 stands its tower - its base on the grass, its top off the screen;
+#  * a near meadow (art/select/meadow.png, 320 x 48 - a placeholder of grass blades for the user to paint) along the
+#    bottom, over the tower's foot;
+#  * patch 510's ships and names on top, as before.
+# How: on our own sprites (0x080-0x0C3: never written while the select is up - a census over plus_select), placed
+# from the main loop the frame patch 510 sets its scene up (patch 510's sky and tower then hidden: 0 tall - it puts
+# them back itself after), and put away (0 tall) once it's over. The back layer's x each frame, its columns'
+# tiles again each time it has drifted 16 px.
+DRIFT = None                    # the back layer drifts 1 px every 2^DRIFT frames (2: 15 px a second) - None: it
+                                # stays still (the user, 2026-12-04), at BACK_AT
+BACK_AT = 50                     # (when still) how far along the back layer it shows, px (0-447)
+HILLS_X, HILLS_Y = 20, 44       # the hills: picture 93's x at the screen's left edge; its top's y
+HILLS_ROWS = 10                 # (to y 204: the meadow covers the rest)
+BACK_ROWS = 12                  # the back layer: its 8 rows, then the haze down to y 192
+TOWER_ART = "art/tower_exterior/pieces/ending_lifting.png"
+TOWER_X, TOWER_TOP = 112, -34   # patch 510's tower picture's left edge (its art 8 px in); the art's top (its base, art
+                                # y 224, on the grass at y 190 - as patch 510's)
+TOWER_ROWS = 14
+TOWER_PALETTE = 0xB5            # (patch 570's: art/ending/palettes.txt "tower")
+MEADOW_ART, MEADOW_Y = "art/select/meadow_blank_claude_plain.png", 176
+MEADOW_PALETTES = [0xF5, 0xF6]   # (0xBB-0xFF never used by the game; 0xF0-0xF4 by patches)
+EDGE, EDGE_X, EDGE_PALETTE = 0x0D0, 312, 0xF7   # the screen's right 8 px black, as the left's (the fix layer's) and
+                                                # patch 510's were: one sprite of black
+# The headline (the user, 2026-12-04): their torn-paper banner with the words drawn on it, all as sprites - the
+# words can go anywhere (to the pixel), any size. Change the numbers, then ./run.sh to see it.
+BANNER_ART = "art/select/panels/test_banner.png"   # (any size up to 208 x 64 px; its colours + the words' 15 at most)
+BANNER_X, BANNER_Y = None, 10    # the banner's top-left corner on the screen, in px (None: centred left to right)
+HEADLINE = "SELECT A PLAYER"
+TEXT_FONT = "tall"              # "paper": the green letters off the original select screen's paper (only has
+                                #   S E L C T A P Y R !) - "tall": the game's tall letters (the old headline's)
+TEXT_SIZE = (1, 1)              # stretch (wide, tall): 1 = as drawn, 2 = double; in-between sizes (1.5) work
+                                # but some pixel rows / columns come out doubled and others not
+TEXT_X, TEXT_Y = None, 8     # the words' top-left corner on the banner, in px (None: centred)
+TEXT_GAP = 1                    # px between letters
+TEXT_SPACE = 5                  # px for a space
+TEXT_COLOUR = (123, 74, 24)     # the letters (this green: the original paper's heading)
+TEXT_SHADOW = (238, 205, 164)     # a shadow under them (this brown: the original's) - None for no shadow
+TEXT_SHADOW_AT = (-1, 1)        # the shadow's offset in px: (right, down) - the original's is 1 left, 1 down
+BANNER_PALETTE = 0xC0           # (0xBB-0xEF never used)
+BANNER, BANNER_MAX_W, BANNER_MAX_H = 0x0D9, 208, 64   # one sprite per 16 px of its width (to 0x0E5 at most)
+HEADLINE_COLUMN, HEADLINE_ROW = 12, 3   # the old headline's place on the fix layer (kept blank)
+BLANK_FIX = 0x00FF              # (as patch 510 leaves its names' places)
+# The clouds (the user, 2026-12-02): the hills picture's loose single clouds (six, palette 0x75 - not the big bank at
+# the little tower's top) taken out of the still hills and floating slowly left, behind the hills, the tower and the
+# ships - spread evenly round a loop wider than the screen, so only two or three show at a time.
+CLOUD_FRAMES = 3                # they move 1 px every this many frames (the mountains: every 4)
+CLOUD_LOOP = 768                # px round the loop (the screen is 320): bigger = sparser
+CLOUD_PATH = [(3, 36), (1, 74), (5, 44), (2, 86), (4, 32), (6, 62)]   # in this order round the loop, evenly spaced:
+                                # (which cloud - 1 to 6, left to right in the picture - its top's y)
+# The ships' shadows (the user, 2026-12-02): each ship's own outline (patch 510's ships, the kid left out) squashed
+# flat into a dark patch on the ground below it - a checkerboard of it, swapped for the other checkerboard every
+# frame (on a CRT: half see-through; in MAME / on an LCD it shimmers or shows the dots).
+SHADOW_Y = 200                 # the shadows' middle (the meadow is y 176-223)
+SHADOW_GROW = 0.04              # the highlighted ship bobs (patch 510): its shadow this much bigger for each px
+                                # the ship sinks, smaller for each px it rises (the user, 2026-12-04)
+BOB, BOB_TABLE = 3, 0x10CC04    # (patch 510's: px up and down; its clock - the bob is BOB x sin, 32 steps, the
+                                # clock / 2)
+SHADOW_H = 7                    # px tall
+SHADOW_SCALE = 0.8              # its width, of the ship's (64 px)
+SHADOW = (20, 56, 12)           # its colour
+SHADOW_PALETTE = 0xFE           # (never used by the game or another patch)
+SHIP_X = (28, 228)              # patch 510's ships' left edges
+SHIP_TILES = ([[0xF04 + k + 0x10 * r for r in range(4)] for k in range(4)],   # patch 510's ships' tiles by column
+              [[0xF10 + k + 0x10 * r for r in range(4)] for k in range(4)])
+SHIP_TILES[0][2][3] = 0xF00     # (the boy's propeller)
+SHIP_BLACK = 15                 # (the ships' black: not part of them)
+# The kids on the ships (the user, 2026-12-02): hands down and still; once A picks one, that one waves as in the
+# CLEAR BONUS window - its two poses, KID_POSES, each shown 8 frames.
+KID_SPRITES = (0x14B, 0x151)    # patch 510's kid chains (2 x 2 tiles), the boy's, the girl's
+KID_POSES = ((0xF2A, 0xF28), (0xF0A, 0xF08))   # each kid's (hands down, arms out) first tile; the others +1, +0x10
+KID_SELECTED = 0x100909         # 0 the boy picked, 1 the girl
+KID_WAVE = 8                    # frames per pose
+KID_PALETTES = (0x30, 0x32)     # (as patch 510 draws them)
+# Rod's hands-down pose has one eye shut (the user, 2026-12-02: both open here): a copy of its tile with the eye
+# (EYE: x, y, width, height in the 32 x 32 kid) from his arms-out pose - the game's own tiles left as they are.
+EYE = (12, 19, 4, 3)
+SHIP_DROP = 8                   # Rod's and Amy's ships (and kids) this many px lower than patch 510 put them (the
+                                # user, 2026-12-04: "lower rod and amy a little")
+NAME_DROP = 1                   # (patch 510's red names: moved down, then hidden - the frames below carry the names)
+# The picked kid's frame (the user, 2026-12-04, mock-up F2): a brown frame round the highlighted kid's ship, the name
+# set into a gap in its top edge. Drawn here unless FRAME_ART is given (a PNG the user may draw: the frame alone, its
+# top edge FRAME_EDGE px thick - the gap and the name are added to it).
+FRAME_ART = None                # e.g. "art/select/name_frame.png" (FRAME_BOX's width x height)
+FRAME_BOX = (-6, -8, 77, 81)    # the frame from each ship's top-left corner: x, y, width, height (px)
+FRAME_EDGE = 4                  # its edge's thickness, px
+FRAME_LINES = ((82, 49, 32), (123, 74, 24), (238, 205, 164), (123, 74, 24))   # its edge, outside to inside
+NAME_COLOUR = (238, 205, 164)   # the name's letters (the game's tall font)...
+NAME_OUTLINE = (82, 49, 32)     # ...and their outline
+NAME_GAP = 3                    # px of the edge left out each side of the name
+FRAME_PALETTE = 0xC1
+NAMES = ("ROD", "AMY")
+SHIP_TOP = 76                   # (patch 510's ships' top, before SHIP_DROP)
+FRAMES = 0x0E6                  # 2 x 5 sprites (to 0x0EF): the boy's frame, the girl's
+NO_TIME_LIMIT = False           # True: the select's timer held full until A is pressed (for composing the screen)
+SELECT_SECONDS = 25             # the select's time limit (the game's own: 320 frames, 5.4 s), then it picks for you
+SWAP_SECONDS = 5                # halfway (the first kid's tower done): the select again, that kid gone, the other
+                                # one picked by itself after this long, or when A is pressed (the user, 2026-12-04:
+                                # 2 s was too quick; the game's own: 96 frames)
+P1_PRESSED = 0x100669           # P1 +105: buttons pressed this frame (bit 4: A)
+FPS = 59.185                    # (the Neo Geo's frames a second)
+SHIP_SPRITES = (0x147, 0x14D)   # patch 510's ship chains (4 sprites; the kid's chain, KID_SPRITES, separate)
+P1_SUB, PLUS = 0x10066C, 0x10C036
+# The halfway select's fade (the user, 2026-12-04): the screen cut to black as the god scene ends, held black a moment
+# (it hides the play screen being taken down), then the select faded in. How: the Neo Geo's second colour bank is
+# filled with black (a piece each frame of the god scene's last frames) and shown; the select's colours are copied
+# into it a step brighter each time; then the normal bank is shown again.
+FADE_BLACK = 8                  # the halfway's fade in: frames held black first
+FADE_IN_STEP_FRAMES = 2         # ... and frames per brightness step (16 steps: 2 = about half a second)
+# (Was 8 black + 2 a step, ~2/3 s: on real hardware the whole screen went flat bright for ~10 frames as it ended -
+# the user's videos, BackBit + an RGB CRT, 2026-12-05. Tests: no fade = no flash; the fade's work at full brightness
+# = no flash; fading in bank 0 without switching banks = flash. So the long dark-to-bright picture sets it off
+# (not MAME). 2 black + 1 a step (~1/3 s) flashed too. The user's TV: a Sony Profeel KX-1901A (early 80s, RGB,
+# no menus) - possibly its own circuits. So for now no fade in at the halfway (the user, 2026-12-05: "ditch the
+# fade for now and then come back to it"); these values are the look they picked in MAME.)
+FADE_TEST_FULL = False          # TEST only: the fade in's work at full brightness (never dark)
+HALFWAY_FADE_IN = False         # False = no fade in at the halfway (the select just appears) - off for now, see above
+FADE_STEP_FRAMES = 2            # the select's fade OUT: frames per brightness step (16 steps: 2 = about half a second)
+FADE_PALETTES = (0x46, 0x47, 0x48, 0x30, 0x32)   # the ships' and kids' colours - and every palette our layers'
+                                # tiles use (found at build time)
+METER_PENDING, GHOST_PENDING = 0x10C066 + 1, 0x10C066   # (patch 390's: held off during the fade - its colours
+                                # would land in the black bank)
+FADE_OUT = True                 # the select's end (the user, 2026-12-04: "so fast"): faded out to black over its last
+                                # 16 x FADE_STEP_FRAMES frames, then black FADE_OUT_HOLD frames more, then the map
+FADE_OUT_HOLD = 6               # (also hides 2 frames of the game's own select pictures as the map comes up)
+P1_LEVEL = 0x100906             # P1 +774: the level (60 at the halfway)
+WELL_FADE = 0x100679             # P1 +0x79: the game's fade of the well from black (counts down from 31; at the
+                                # halfway select it showed over our scene - kept at 0 there)
+SWAP_HIDE = (0x13D, 0x170, 0x174)   # the play screen's chains still up at the halfway select (the score panel,
+                                # the HOLD box's) - hidden while it shows
+NO_SWAP_PATTERN = "4A390010C036"  # patch 360: tst.b <PLUS> ; beq.s ; jmp <no character select>
+SELECT_TIMER, SELECT_PICKED = 0x100648, 0x10071E   # P1 +0x48 (the countdown), +0x11E (set once A is pressed)
+BACK, CLOUDS, HILLS, TOWER, MEADOW = 0x080, 0x095, 0x0A1, 0x0B6, 0x0BC   # 21, 12, 21, 6, 20 sprites
+SHADOWS = 0x0D1                 # 2 x 4 sprites (to 0x0D8; 0x080-0x0EF are free during the select)
+BACK_W, HILLS_W, MEADOW_W = 21, 21, 20
+PICTURES = 0x1BB0A
+BACK_PICTURE, HILLS_PICTURE = 92, 93
+SKY510, TOWER510 = 0x0F0, 0x141   # patch 510's sky and tower chains (hidden while ours show)
+ACTIVE510 = 0x10CC00            # patch 510's: 1 while its scene is up
+RAM = 0x10CD80                  # spare RAM (past patch 510's saves, to 0x10CD06)
+MINE, CLOCK, LAST_COL, SWAPPING, TIMED = RAM, RAM + 2, RAM + 4, RAM + 6, RAM + 7
+FADE, FADE_COUNT, BANK_CLEARED, FADE_BUF = RAM + 8, RAM + 9, RAM + 10, RAM + 16   # (the fade: to 0x10CDAF)
+FADING_OUT, OUT_COUNT = RAM + 11, RAM + 12
+FADE_DONE = RAM + 13            # 1 once the halfway's fade in has started (it can't start again until the level
+                                # moves on from 60 - the user saw it play twice on real hardware, 2026-12-05)
+                                # (to 0x10CD87; SWAPPING: 1 at
+                                # the halfway select; TIMED: 1 once the time limit is set)
+SYSTEM_MODE = 0x10FD82
+GAME_COLOURS = 0x2E520 - 2       # the game's colour table: palette n's colour c (1-15) at this + 32n + 2c
+FRAME_WORK = 0x126A             # jsr <an earlier patch's> (the main loop: the frame's game work)
+
+
+def font(rom, root, read_rgba, which):
+    """A font's letters: {letter: rows of 1 (ink) / 0}."""
+    import os
+    glyphs = {}
+    if which == "paper":            # the green heading on the original select screen's paper (two lines)
+        paper = read_rgba(os.path.join(root, "art", "player_select", "pieces", "panel_01.png"))
+        for word, y0 in (("SELECT", 7), ("PLAYER!", 16)):
+            ink = [[1 if paper[y][x][0] == (131, 255, 0) else 0 for x in range(128)] for y in range(y0, y0 + 7)]
+            cols = [x for x in range(128) if any(row[x] for row in ink)]
+            runs = []
+            for x in cols:
+                if runs and x == runs[-1][-1] + 1:
+                    runs[-1].append(x)
+                else:
+                    runs.append([x])
+            assert len(runs) == len(word), (word, len(runs))
+            for ch, run in zip(word, runs):
+                glyphs.setdefault(ch, [row[run[0]:run[-1] + 1] for row in ink])
+    elif which == "tall":           # the game's tall font (fix tiles: top half, bottom half 0x10 on)
+        cb = (16, 16, 24, 24, 0, 0, 8, 8)
+        fx = lambda t: [[rom.fix[32 * t + cb[x] + y] >> 4 * (x & 1) & 15 for x in range(8)] for y in range(8)]
+        for ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+            t = 0xA56 + ord(ch) - 65 if ord(ch) - 65 < 10 else 0xA70 + ord(ch) - 75
+            px = fx(t) + fx(t + 0x10)
+            px = [[1 if v >= 3 else 0 for v in row] for row in px[:15]]
+            used = [x for x in range(8) if any(row[x] for row in px)]
+            glyphs[ch] = [row[used[0]:used[-1] + 1] for row in px]
+    else:
+        raise SystemExit("which: \"paper\" or \"tall\"")
+    return glyphs
+
+
+def make_banner(rom, root, read_rgba, rgb_to_neo):
+    """The banner art with HEADLINE drawn on it: (its 9 columns of 3 (tile, attribute), its palette's 15 colours,
+    its x on the screen)."""
+    import os
+    art = read_rgba(os.path.join(root, BANNER_ART))
+    bw, bh = len(art[0]), len(art)
+    if bw > BANNER_MAX_W or bh > BANNER_MAX_H:
+        raise SystemExit("%s: %d x %d px - %d x %d at most" % (BANNER_ART, bw, bh, BANNER_MAX_W, BANNER_MAX_H))
+    W, H = (bw + 15) // 16, (bh + 15) // 16      # in sprites (16 px) across, rows down
+    glyphs = font(rom, root, read_rgba, TEXT_FONT)
+    sx, sy = TEXT_SIZE
+    def scaled(g):
+        w, h = max(1, round(len(g[0]) * sx)), max(1, round(len(g) * sy))
+        return [[g[int(y / sy)][int(x / sx)] for x in range(w)] for y in range(h)]
+    # the words, laid out
+    ink, x = {}, 0
+    for ch in HEADLINE:
+        if ch == " ":
+            x += round(TEXT_SPACE * sx)
+            continue
+        if ch not in glyphs:
+            raise SystemExit("TEXT_FONT %s has no %r" % (TEXT_FONT, ch))
+        g = scaled(glyphs[ch])
+        for y, row in enumerate(g):
+            for gx, v in enumerate(row):
+                if v:
+                    ink[(x + gx, y)] = 1
+        x += len(g[0]) + TEXT_GAP
+    tw, th = x - TEXT_GAP, max(y for _, y in ink) + 1
+    tx = (bw - tw) // 2 if TEXT_X is None else TEXT_X
+    ty = (bh - th) // 2 if TEXT_Y is None else TEXT_Y
+    # the picture: the banner, the shadow, the letters (on 144 x 48)
+    pic = [[art[y][x][0] if y < bh and x < bw and art[y][x][1] >= 128 else None for x in range(16 * W)]
+           for y in range(16 * H)]
+    layers = ([(TEXT_SHADOW, TEXT_SHADOW_AT)] if TEXT_SHADOW else []) + [(TEXT_COLOUR, (0, 0))]
+    for colour, (dx, dy) in layers:
+        for (x, y) in ink:
+            X, Y = tx + x + dx, ty + y + dy
+            if 0 <= X < 16 * W and 0 <= Y < 16 * H:
+                pic[Y][X] = tuple(colour)
+    colours = sorted({rgb_to_neo(c) for row in pic for c in row if c is not None})
+    if len(colours) > 15:
+        raise SystemExit("the banner and its words: %d colours (15 at most)" % len(colours))
+    cols = []
+    for c in range(W):
+        col = []
+        for r in range(H):
+            out = [[0 if v is None else 1 + colours.index(rgb_to_neo(v)) for v in row[16 * c:16 * c + 16]]
+                   for row in pic[16 * r:16 * r + 16]]
+            if any(any(row) for row in out):
+                t = rom.add_sprite_tile(out, why="1P Plus select: the headline banner", share=True)
+                col.append((t & 0xFFFF, BANNER_PALETTE << 8 | (t >> 16 & 15) << 4))
+            else:
+                col.append((0x0080, 0x0000))     # (the game's blank tile)
+        cols.append(col)
+    x = (320 - bw) // 2 if BANNER_X is None else BANNER_X
+    return cols, colours + [0] * (15 - len(colours)), x
+
+
+def make_frames(rom, root, read_rgba, rgb_to_neo):
+    """The two frames (ROD's, AMY's): each its columns of (tile, attribute); the palette's 15 colours; rows."""
+    import os
+    fx, fy, fw, fh = FRAME_BOX
+    if FRAME_ART:
+        art = read_rgba(os.path.join(root, FRAME_ART))
+        if (len(art[0]), len(art)) != (fw, fh):
+            raise SystemExit("%s: should be %d x %d px (FRAME_BOX)" % (FRAME_ART, fw, fh))
+        frame = [[p[0] if p[1] >= 128 else None for p in row] for row in art]
+    else:                               # FRAME_LINES' rectangles, the outer corners cut
+        frame = [[None] * fw for _ in range(fh)]
+        for i, col in enumerate(FRAME_LINES):
+            for x in range(i, fw - i):
+                frame[i][x] = frame[fh - 1 - i][x] = col
+            for y in range(i, fh - i):
+                frame[y][i] = frame[y][fw - 1 - i] = col
+        for x, y in ((0, 0), (fw - 1, 0), (0, fh - 1), (fw - 1, fh - 1)):
+            frame[y][x] = None
+    glyphs = font(rom, root, read_rgba, "tall")
+    above = 9                           # px above the frame (the name's top half and outline)
+    W, H = (fw + 15) // 16, (fh + above + 15) // 16
+    if 2 * W > 10:
+        raise SystemExit("FRAME_BOX: %d px wide - 80 at most" % fw)
+    out, colours = [], set()
+    for name in NAMES:
+        pic = [[None] * (16 * W) for _ in range(16 * H)]
+        for y in range(fh):
+            for x in range(fw):
+                pic[above + y][x] = frame[y][x]
+        ink, x = set(), 0
+        for ch in name:
+            for gy, row in enumerate(glyphs[ch]):
+                for gx, v in enumerate(row):
+                    if v:
+                        ink.add((x + gx, gy))
+            x += len(glyphs[ch][0]) + 1
+        tw, th = x - 1, len(glyphs[name[0]])
+        tx, ty = (fw - tw) // 2, above + FRAME_EDGE // 2 - th // 2
+        for y in range(above, above + FRAME_EDGE):            # the gap in the top edge
+            for x in range(tx - 1 - NAME_GAP, tx + tw + 1 + NAME_GAP):
+                pic[y][x] = None
+        for (x, y) in ink:
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    pic[ty + y + dy][tx + x + dx] = NAME_OUTLINE
+        for (x, y) in ink:
+            pic[ty + y][tx + x] = NAME_COLOUR
+        out.append(pic)
+        colours |= {rgb_to_neo(c) for row in pic for c in row if c is not None}
+    colours = sorted(colours)
+    if len(colours) > 15:
+        raise SystemExit("the frames: %d colours (15 at most)" % len(colours))
+    frames = []
+    for pic in out:
+        cols = []
+        for c in range(W):
+            col = []
+            for r in range(H):
+                tile = [[0 if v is None else 1 + colours.index(rgb_to_neo(v)) for v in row[16 * c:16 * c + 16]]
+                        for row in pic[16 * r:16 * r + 16]]
+                if any(any(row) for row in tile):
+                    t = rom.add_sprite_tile(tile, why="1P Plus select: the picked kid's frame", share=True)
+                    col.append((t & 0xFFFF, FRAME_PALETTE << 8 | (t >> 16 & 15) << 4))
+                else:
+                    col.append((0x0080, 0x0000))
+            cols.append(col)
+        frames.append(cols)
+    return frames, colours + [0] * (15 - len(colours)), above
+
+
+def apply(rom):
+    import os
+    from png_tiles import read_rgba, rgb_to_neo, neo_to_rgb
+    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def picture(n):
+        p = rom.u32(PICTURES + 4 * n)
+        cols, rows = rom.u16(p) + 1, rom.u16(p + 2) + 1
+        return [[(rom.u16(p + 4 + 4 * (c * rows + r)), rom.u16(p + 6 + 4 * (c * rows + r))) for r in range(rows)]
+                for c in range(cols)]
+
+    # the back layer: picture 92, then its haze (its bottom row's colour) to BACK_ROWS
+    back = picture(BACK_PICTURE)
+    assert (len(back), len(back[0])) == (28, 8) and back[0][0] == (0x0B8F, 0x6E00) and back[0] == back[27]
+    t, a = back[0][7]
+    px = rom.sprite_tile(t | (a >> 4 & 15) << 16)
+    haze_index = px[15 if not a & 2 else 0][0]
+    haze = rom.add_sprite_tile([[haze_index] * 16 for _ in range(16)], why="1P Plus select: the story sky's haze",
+                               share=True)
+    back = [col + [(haze & 0xFFFF, 0x6E00 | (haze >> 16 & 15) << 4)] * (BACK_ROWS - 8) for col in back]
+
+    # the hills: picture 93's columns from HILLS_X (the chain HILLS_X % 16 px left)
+    whole = picture(HILLS_PICTURE)
+    assert (len(whole), len(whole[0])) == (32, 14) and whole[0][0][1] >> 8 == 0x6F
+
+    # the loose clouds: picture 93's top 5 rows as (colour, palette) pixels; the clumps of pixels above the hills
+    # (2 px gaps bridged) that are small and clear of them
+    def tile_px(t, a):                  # a picture cell's pixels as they show (its flips done)
+        px = rom.sprite_tile(t | (a >> 4 & 15) << 16)
+        return [[px[15 - y if a & 2 else y][15 - x if a & 1 else x] for x in range(16)] for y in range(16)]
+    TOP_ROWS, PW = 5, 16 * len(whole)
+    sky = [[(0, 0)] * PW for _ in range(16 * TOP_ROWS)]
+    for c, col in enumerate(whole):
+        for r in range(TOP_ROWS):
+            t, a = col[r]
+            for y, row in enumerate(tile_px(t, a)):
+                for x, v in enumerate(row):
+                    sky[16 * r + y][16 * c + x] = (v, a >> 8)
+    seen, clumps = set(), []
+    for y0 in range(len(sky)):
+        for x0 in range(PW):
+            if (x0, y0) in seen or not sky[y0][x0][0]:
+                continue
+            todo, pts = [(x0, y0)], []
+            seen.add((x0, y0))
+            while todo:
+                x, y = todo.pop()
+                pts.append((x, y))
+                for dx in range(-2, 3):
+                    for dy in range(-2, 3):
+                        q = (x + dx, y + dy)
+                        if 0 <= q[0] < PW and 0 <= q[1] < len(sky) and q not in seen and sky[q[1]][q[0]][0]:
+                            seen.add(q)
+                            todo.append(q)
+            xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+            if max(ys) < 70 and max(xs) - min(xs) < 48:
+                clumps.append((min(xs), min(ys), max(xs), max(ys), set(pts)))
+    clumps.sort()
+    assert len(clumps) == 6, "picture 93's loose clouds: %d" % len(clumps)
+    cloud_px = set().union(*(c[4] for c in clumps))
+    clouds = []                         # each: its columns of one (tile, attribute)
+    for x0, y0, x1, y1, pts in clumps:
+        assert y1 - y0 < 16 and {sky[y][x][1] for x, y in pts} == {0x75}
+        cols = []
+        for k in range((x1 - x0) // 16 + 1):
+            out = [[sky[y0 + y][x0 + 16 * k + x][0] if (x0 + 16 * k + x, y0 + y) in pts else 0 for x in range(16)]
+                   for y in range(16)]
+            t = rom.add_sprite_tile(out, why="1P Plus select: a floating cloud", share=True)
+            cols.append([(t & 0xFFFF, 0x7500 | (t >> 16 & 15) << 4)])
+        clouds.append(cols)
+    assert sum(len(clouds[n - 1]) for n, _ in CLOUD_PATH) <= HILLS - CLOUDS
+
+    # the hills: picture 93's columns from HILLS_X (the chain HILLS_X % 16 px left), the loose clouds taken out
+    hills = []
+    for c in range(HILLS_X // 16, HILLS_X // 16 + HILLS_W):
+        col = []
+        for r, (t, a) in enumerate(whole[c][:HILLS_ROWS]):
+            if r < TOP_ROWS and any((16 * c + x, 16 * r + y) in cloud_px for x in range(16) for y in range(16)):
+                px = tile_px(t, a)
+                out = [[0 if (16 * c + x, 16 * r + y) in cloud_px else px[y][x] for x in range(16)] for y in range(16)]
+                if any(any(row) for row in out):
+                    n = rom.add_sprite_tile(out, why="1P Plus select: the hills without their loose clouds", share=True)
+                    t, a = n & 0xFFFF, (a & 0xFF00) | (n >> 16 & 15) << 4
+                else:
+                    t, a = 0x0080, 0x0000       # (the game's blank tile)
+            col.append((t, a))
+        hills.append(col)
+
+    # the ships' shadows: each ship's outline (its black and see-through left out) - how much of it each column has,
+    # smoothed - as a flat lens SHADOW_H tall, SHADOW_SCALE as wide; two checkerboards of it (one each frame)
+    shadows = []
+    for grid in SHIP_TILES:
+        mass = [0] * 64
+        for k, col in enumerate(grid):
+            for r, t in enumerate(col):
+                for y, row in enumerate(rom.sprite_tile(t)):
+                    for x, v in enumerate(row):
+                        if v and v != SHIP_BLACK:
+                            mass[16 * k + x] += 1
+        mass = [sum(mass[max(0, x - 3):x + 4]) / len(mass[max(0, x - 3):x + 4]) for x in range(64)]
+        top = max(mass)
+        sizes = []                      # for each bob, -BOB (up) to BOB (down): its two checkerboards
+        for b in range(-BOB, BOB + 1):
+            grow = 1 + SHADOW_GROW * b
+            w, h = round(64 * SHADOW_SCALE * grow), SHADOW_H * grow
+            x0 = (64 - w) // 2
+            def at(x, y):
+                u = x - x0
+                return 0 <= u < w and abs(y + 0.5 - 8) < mass[int((u + 0.5) * 64 / w)] / top * h / 2
+            phases = []
+            for phase in range(2):
+                px = [[1 if at(x, y) and (x + y) % 2 == phase else 0 for x in range(64)] for y in range(16)]
+                cols = []
+                for k in range(4):
+                    tile = [row[16 * k:16 * k + 16] for row in px]
+                    if any(any(row) for row in tile):
+                        t = rom.add_sprite_tile(tile, why="1P Plus select: a ship's shadow", share=True)
+                        cols.append((t & 0xFFFF, SHADOW_PALETTE << 8 | (t >> 16 & 15) << 4))
+                    else:
+                        cols.append((0x0080, 0x0000))
+                phases.append(cols)
+            sizes.append(phases)
+        shadows.append(sizes)
+
+    # the tower: the user's art in patch 570's palette (the nearest colour where one isn't in it)
+    pal = None
+    for line in open(os.path.join(root, "art", "ending", "palettes.txt")):
+        w = line.split()
+        if w and w[0] == "tower" and int(w[1], 16) == TOWER_PALETTE:
+            pal = [neo_to_rgb(int(v, 16)) for v in w[2:]]
+    assert pal, "art/ending/palettes.txt: tower B5"
+    art = read_rgba(os.path.join(root, TOWER_ART))
+    nearest = lambda rgb: min(range(1, 16), key=lambda i: sum((rgb[k] - pal[i][k]) ** 2 for k in range(3)))
+    tower = []
+    for c in range(6):
+        col = []
+        for r in range(TOWER_ROWS):
+            out = [[0] * 16 for _ in range(16)]
+            for y in range(16):
+                for x in range(16):
+                    u, v = 16 * c + x - 8, 16 * r + y
+                    if 0 <= u < len(art[0]) and v < len(art) and art[v][u][1] >= 128:
+                        out[y][x] = nearest(art[v][u][0])
+            if any(any(row) for row in out):
+                t = rom.add_sprite_tile(out, why="1P Plus select: the user's tower", share=True)
+                col.append((t & 0xFFFF, TOWER_PALETTE << 8 | (t >> 16 & 15) << 4))
+            else:
+                col.append((0x0080, 0x0000))     # (the game's blank tile)
+        tower.append(col)
+
+    # the meadow: any colours, each 16 px square 15 at most, shared out over MEADOW_PALETTES
+    img = read_rgba(os.path.join(root, MEADOW_ART))
+    if (len(img[0]), len(img)) != (16 * MEADOW_W, 48):
+        raise SystemExit("%s: should be %d x 48 px" % (MEADOW_ART, 16 * MEADOW_W))
+    squares = {}
+    for c in range(MEADOW_W):
+        for r in range(3):
+            cs = {rgb_to_neo(p[0]) for row in img[16 * r:16 * r + 16] for p in row[16 * c:16 * c + 16] if p[1] >= 128}
+            if len(cs) > 15:
+                raise SystemExit("%s: the 16 px square at x %d, y %d has %d colours (15 at most)"
+                                 % (MEADOW_ART, 16 * c, 16 * r, len(cs)))
+            squares[(c, r)] = cs
+    palettes = []
+    for key in sorted(squares, key=lambda k: -len(squares[k])):
+        cs = squares[key]
+        fits = [p for p in palettes if len(set(p) | cs) <= 15]
+        if fits:
+            p = max(fits, key=lambda p: len(set(p) & cs))
+            p += sorted(cs - set(p))
+        elif len(palettes) < len(MEADOW_PALETTES):
+            palettes.append(sorted(cs))
+        else:
+            raise SystemExit("%s: too many colours (they fit %d palettes of 15)" % (MEADOW_ART, len(MEADOW_PALETTES)))
+    meadow = []
+    for c in range(MEADOW_W):
+        col = []
+        for r in range(3):
+            n = next(i for i, p in enumerate(palettes) if squares[(c, r)] <= set(p))
+            p = palettes[n]
+            out = [[1 + p.index(rgb_to_neo(q[0])) if q[1] >= 128 else 0 for q in row[16 * c:16 * c + 16]]
+                   for row in img[16 * r:16 * r + 16]]
+            t = rom.add_sprite_tile(out, why="1P Plus select: the meadow", share=True)
+            col.append((t & 0xFFFF, MEADOW_PALETTES[n] << 8 | (t >> 16 & 15) << 4))
+        meadow.append(col)
+    pal_words = [(MEADOW_PALETTES[i], p + [0] * (15 - len(p))) for i, p in enumerate(palettes)]
+    pal_words.append((TOWER_PALETTE, [rgb_to_neo(c) for c in pal[1:]]))
+    pal_words.append((EDGE_PALETTE, [0x8000]))
+    pal_words.append((SHADOW_PALETTE, [rgb_to_neo(SHADOW)]))
+    black = rom.add_sprite_tile([[1] * 16 for _ in range(16)], why="1P Plus select: the right edge", share=True)
+    banner = make_banner(rom, root, read_rgba, rgb_to_neo)
+    frames, frame_pal, frame_above = make_frames(rom, root, read_rgba, rgb_to_neo)
+    pal_words.append((FRAME_PALETTE, frame_pal))
+    pal_words.append((BANNER_PALETTE, banner[1]))
+    tw = lambda t: (t & 0xFFFF, EDGE_PALETTE << 8 | (t >> 16 & 15) << 4)
+
+    # the code
+    words = lambda col: ", ".join("0x%04X, 0x%04X" % ta for ta in col)
+    fixed = [(HILLS + k, col) for k, col in enumerate(hills)] + [(TOWER + k, col) for k, col in enumerate(tower)]
+    fixed += [(MEADOW + k, col) for k, col in enumerate(meadow)]
+    fixed += [(EDGE, [tw(black)] * 14)]
+    fixed += [(BANNER + k, col) for k, col in enumerate(banner[0])]
+    FW, FH = len(frames[0]), len(frames[0][0])
+    frame_y = SHIP_TOP + SHIP_DROP + FRAME_BOX[1] - frame_above
+    for i in range(2):
+        fixed += [(FRAMES + FW * i + k, col) for k, col in enumerate(frames[i])]
+    scb3 = lambda y, h: ((496 - y) & 511) << 7 | h
+    chains = [(BACK, BACK_W, 0, BACK_ROWS, None), (HILLS, HILLS_W, HILLS_Y, HILLS_ROWS, -(HILLS_X % 16)),
+              (TOWER, 6, TOWER_TOP, TOWER_ROWS, TOWER_X), (MEADOW, MEADOW_W, MEADOW_Y, 3, 0),
+              (EDGE, 1, 0, 14, EDGE_X),
+              (BANNER, len(banner[0]), BANNER_Y, len(banner[0][0]), banner[2])]
+    chains += [(FRAMES + FW * i, FW, frame_y, FH, SHIP_X[i] + FRAME_BOX[0]) for i in range(2)]
+    held = lambda body: "    move.w %sr,-(%sp)\n    ori.w #0x0700,%sr\n" + body + "    move.w (%sp)+,%sr\n"
+    put = lambda a, v: held(f"    move.w #0x{a:X},(%a4)\n    move.w {v},2(%a4)\n")
+    cloud_at = []                       # (first sprite, its place round the loop) each - x set every frame
+    s = CLOUDS
+    for i, (n, y) in enumerate(CLOUD_PATH):
+        cols = clouds[n - 1]
+        fixed += [(s + k, col) for k, col in enumerate(cols)]
+        chains.append((s, len(cols), y, 1, None))
+        cloud_at.append((s, i * CLOUD_LOOP // len(CLOUD_PATH)))
+        s += len(cols)
+    s = SHADOWS
+    shadow_code, shadow_data = "", ""   # each frame: each shadow's tiles - its size by its ship's bob, this
+    for i, sizes in enumerate(shadows): # frame's checkerboard
+        fixed += [(s + k, [col]) for k, col in enumerate(sizes[BOB][0])]
+        chains.append((s, 4, SHADOW_Y - 8, 1, SHIP_X[i]))
+        shadow_data += f"shadow{i}:\n" + "".join("    .word %s\n" % ", ".join("0x%04X, 0x%04X" % ta for ta in cols)
+                                                for phases in sizes for cols in phases)
+        shadow_code += f"""
+    moveq #{BOB},%d1                   | shadow {i}: its size - the bob's, if its ship is the highlighted one
+    cmp.b #{i},0x{KID_SELECTED:X}
+    bne.s 1{i}f
+    move.w 0x{BOB_TABLE:X},%d1
+    lsr.w #1,%d1
+    and.w #31,%d1
+    lea bob_size(%pc),%a0
+    move.b (%a0,%d1.w),%d1
+    and.w #0xFF,%d1
+1{i}: add.w %d1,%d1
+    btst #0,0x{CLOCK + 1:X}
+    beq.s 2{i}f
+    addq.w #1,%d1
+2{i}: lsl.w #4,%d1
+    lea shadow{i}(%pc),%a0
+    add.w %d1,%a0
+""" + "".join(held(f"    move.w #1,4(%a4)\n    move.w #0x{(s + k) * 64:X},(%a4)\n"
+                   "    move.w (%a0)+,2(%a4)\n    move.w (%a0)+,2(%a4)\n") for k in range(4))
+        s += 4
+    import math
+    shadow_data += "bob_size: .byte %s\n    .even\n" % ", ".join(
+        str(round(BOB * math.sin(2 * math.pi * n / 32)) + BOB) for n in range(32))
+    assert s <= BANNER and BANNER + len(banner[0]) <= FRAMES and FRAMES + 2 * FW <= 0x0F0
+    place = ""
+    for first, w, y, h, x in chains:
+        place += "".join(put(0x8000 + first + k, "#0x0FFF") for k in range(w))
+        place += put(0x8200 + first, f"#0x{scb3(y, h):X}") + "".join(put(0x8200 + first + k, "#0x40") for k in range(1, w))
+        if x is not None:
+            place += put(0x8400 + first, f"#0x{(x & 511) << 7:X}")
+    place += put(0x8200 + SKY510, "#0") + put(0x8200 + TOWER510, "#0")
+    fix = lambda text, word: "".join(put(0x7000 + (HEADLINE_COLUMN + k) * 32 + HEADLINE_ROW + half, word(ch, half))
+                                     for k, ch in enumerate(text) for half in range(2))
+    headline = fix(HEADLINE, lambda ch, half: "#0x%04X" % BLANK_FIX)   # (the old headline's place: blank)
+    away = "".join(put(0x8200 + s, "#0") for first, w, _, _, _ in chains for s in range(first, first + w))
+    away += fix(HEADLINE, lambda ch, half: "#0x%04X" % BLANK_FIX)
+    pals = "".join(f"    lea 0x{0x400000 + 32 * n + 2:X},%a1\n" + "".join(f"    move.w #0x{v:X},(%a1)+\n" for v in ws)
+                   for n, ws in pal_words)
+
+    # each frame: the clouds' x (moving left round the loop; off the screen, parked at x 400)
+    cloud_moves = ""
+    for i, (first, start) in enumerate(cloud_at):
+        cloud_moves += f"""
+    move.w #{start},%d1
+    sub.w %d0,%d1
+    bpl.s 1{i}f
+    add.w #{CLOUD_LOOP},%d1
+1{i}: sub.w #48,%d1
+    cmp.w #320,%d1
+    blt.s 2{i}f
+    move.w #400,%d1
+2{i}: and.w #511,%d1
+    lsl.w #7,%d1
+""" + put(0x8400 + first, "%d1")
+    # each frame: the kids' poses - hands down, the picked one waving
+    # (each pose: its 4 tiles - sprite k, row r at [2 * k + r])
+    poses = [[[base + k + 0x10 * r for k in range(2) for r in range(2)] for base in KID_POSES[i]] for i in range(2)]
+    ex, ey, ew, eh = EYE
+    assert ex // 16 == (ex + ew - 1) // 16 and ey // 16 == (ey + eh - 1) // 16
+    slot = 2 * (ex // 16) + ey // 16
+    shut, open_ = rom.sprite_tile(poses[0][0][slot]), rom.sprite_tile(poses[0][1][slot])
+    for y in range(ey % 16, ey % 16 + eh):
+        shut[y][ex % 16:ex % 16 + ew] = open_[y][ex % 16:ex % 16 + ew]
+    poses[0][0][slot] = rom.add_sprite_tile(shut, why="1P Plus select: Rod hands down, both eyes open", share=True)
+    kids = ""
+    for i, s in enumerate(KID_SPRITES):
+        write = lambda tiles: "".join(put(s * 64 + 64 * (n // 2) + 2 * (n % 2), f"#0x{t & 0xFFFF:X}") +
+                                      put(s * 64 + 64 * (n // 2) + 2 * (n % 2) + 1,
+                                          f"#0x{KID_PALETTES[i] << 8 | (t >> 16 & 15) << 4:X}")
+                                      for n, t in enumerate(tiles))
+        kids += f"""
+    tst.w 0x{SELECT_PICKED:X}
+    beq.w 3{i}f
+    cmp.b #{i},0x{KID_SELECTED:X}
+    bne.w 3{i}f
+    btst #{KID_WAVE.bit_length() - 1},0x{CLOCK + 1:X}
+    beq.w 3{i}f
+""" + write(poses[i][1]) + f"""
+    bra.w 4{i}f
+3{i}:""" + write(poses[i][0]) + f"""
+4{i}:"""
+    assert KID_WAVE & (KID_WAVE - 1) == 0
+
+    assert rom.u16(FRAME_WORK) == 0x4EB9
+    prev = rom.u32(FRAME_WORK + 2)
+    code = rom.place_code(f"""
+    jsr 0x{prev:X}
+    tst.b 0x{SYSTEM_MODE:X}
+    bne.w 99f
+    movem.l %d0-%d4/%a0-%a1/%a4,-(%sp)
+    lea 0x3C0000,%a4
+    tst.b 0x{ACTIVE510:X}
+    beq.w 80f
+    tst.b 0x{MINE:X}                   | the scene's first frame: our layers' tiles, their places
+    bne.w 20f
+    move.b #1,0x{MINE:X}
+    clr.w 0x{CLOCK:X}
+    clr.b 0x{SWAPPING:X}               | the time limit: the halfway select's (a kid already picked) or the first's
+    clr.b 0x{TIMED:X}
+    tst.w 0x{SELECT_PICKED:X}
+    beq.w 70f
+    move.b #1,0x{SWAPPING:X}
+    move.b #1,0x{TIMED:X}
+    clr.b 0x{WELL_FADE:X}
+    move.w #{round(SWAP_SECONDS * FPS)},0x{SELECT_TIMER:X}
+    move.w %sr,-(%sp)                  | (the play screen's text and black strips still on the fix layer: cleared)
+    ori.w #0x0700,%sr
+    move.w #1,4(%a4)
+    move.w #0x{0x7000 + 32 + 2:X},%d0
+    moveq #37,%d1
+72: move.w %d0,(%a4)
+    moveq #27,%d2
+73: move.w #0x{BLANK_FIX:X},2(%a4)
+    dbf %d2,73b
+    add.w #32,%d0
+    dbf %d1,72b
+    move.w (%sp)+,%sr
+70:
+    move.w #-1,0x{LAST_COL:X}
+    lea fixed(%pc),%a0
+1:  move.w (%a0)+,%d0                  | a column: its first SCB1 word, its rows - 1, then (tile, attribute) a row
+    bmi.s 3f
+    move.w (%a0)+,%d1
+    move.w %sr,-(%sp)
+    ori.w #0x0700,%sr
+    move.w #1,4(%a4)
+    move.w %d0,(%a4)
+2:  move.w (%a0)+,2(%a4)
+    move.w (%a0)+,2(%a4)
+    dbra %d1,2b
+    move.w (%sp)+,%sr
+    bra.s 1b
+3:
+""" + place + f"""
+20: addq.w #1,0x{CLOCK:X}              | every frame: the headline (the game's fix there is written after our
+                                       | first frame), the kids, the shadows, the clouds, the back layer's drift
+""" + headline + kids + f"""
+    tst.b 0x{KID_SELECTED:X}           | the frame: round the highlighted kid's ship only
+    bne.w 56f
+""" + put(0x8200 + FRAMES, f"#0x{scb3(frame_y, FH):X}") + put(0x8200 + FRAMES + FW, "#0") + """
+    bra.w 57f
+56:""" + put(0x8200 + FRAMES, "#0") + put(0x8200 + FRAMES + FW, f"#0x{scb3(frame_y, FH):X}") + f"""
+57:
+""" + shadow_code + f"""
+    tst.b 0x{TIMED:X}                  | the first select's time limit, once the game has set its own (320)
+    bne.s 53f
+    cmp.w #320,0x{SELECT_TIMER:X}
+    bne.s 53f
+    move.w #{round(SELECT_SECONDS * FPS)},0x{SELECT_TIMER:X}
+    move.b #1,0x{TIMED:X}
+53:
+    tst.b 0x{SWAPPING:X}               | the halfway select: the play screen's panels hidden; the kid who's
+    beq.w 59f                          | done hidden (ship, kid, shadow - the ship and kid also moved off the
+                                       | screen to x 400: patch 510 shows them again each frame, before this)
+""" + "".join(put(0x8200 + n, "#0") for n in SWAP_HIDE) + f"""
+    clr.b 0x{WELL_FADE:X}
+    btst #4,0x{P1_PRESSED:X}           | (A: on at once)
+    beq.s 77f
+    cmp.w #1,0x{SELECT_TIMER:X}
+    bls.s 77f
+    move.w #1,0x{SELECT_TIMER:X}
+77:
+    move.w %sr,-(%sp)                  | (the fix layer, every frame: the score panel's text, which the game
+    ori.w #0x0700,%sr                  | rewrites each frame, and the well's fade-in from black, which the game
+    move.w #1,4(%a4)                   | draws there over the next frames)
+    move.w #0x{0x7000 + 32 + 2:X},%d0
+    moveq #37,%d1
+74: move.w %d0,(%a4)
+    moveq #27,%d2
+75: move.w #0x{BLANK_FIX:X},2(%a4)
+    dbf %d2,75b
+    add.w #32,%d0
+    dbf %d1,74b
+    move.w (%sp)+,%sr
+    tst.b 0x{KID_SELECTED:X}
+    bne.w 58f
+""" + "".join(put(0x8200 + n, "#0") for n in (SHIP_SPRITES[1], KID_SPRITES[1], SHADOWS + 4)) + \
+    "".join(put(0x8400 + n, "#0xC800") for n in (SHIP_SPRITES[1], KID_SPRITES[1])) + """
+    bra.w 59f
+58:""" + "".join(put(0x8200 + n, "#0") for n in (SHIP_SPRITES[0], KID_SPRITES[0], SHADOWS)) + \
+    "".join(put(0x8400 + n, "#0xC800") for n in (SHIP_SPRITES[0], KID_SPRITES[0])) + """
+59:""" + (f"""
+    tst.w 0x{SELECT_PICKED:X}          | (for now: no time limit)
+    bne.s 52f
+    move.w #320,0x{SELECT_TIMER:X}
+52:""" if NO_TIME_LIMIT else "") + f"""
+    move.w 0x{CLOCK:X},%d0             | the clouds: d0 how far the loop has turned
+    and.l #0xFFFF,%d0
+    divu #{CLOUD_FRAMES},%d0
+    and.l #0xFFFF,%d0
+    divu #{CLOUD_LOOP},%d0
+    swap %d0
+""" + cloud_moves + f"""
+""" + (f"""
+    move.w 0x{CLOCK:X},%d0
+    lsr.w #{DRIFT},%d0
+    and.l #0xFFFF,%d0
+    divu #448,%d0
+    swap %d0""" if DRIFT is not None else f"""
+    move.w #{BACK_AT % 448},%d0""") + f"""
+                                       | d0: the drift, 0-447 px
+    move.w %d0,%d1
+    and.w #15,%d1
+    neg.w %d1
+    and.w #511,%d1
+    lsl.w #7,%d1
+""" + put(0x8400 + BACK, "%d1") + f"""
+    lsr.w #4,%d0                       | its first column: new tiles when it changes
+    cmp.w 0x{LAST_COL:X},%d0
+    beq.w 90f
+    move.w %d0,0x{LAST_COL:X}
+    move.w #0x{BACK * 64:X},%d2
+    moveq #{BACK_W - 1},%d3
+4:  move.w %d0,%d1
+    mulu #{4 * BACK_ROWS},%d1
+    lea back(%pc),%a0
+    add.l %d1,%a0
+    move.w %sr,-(%sp)
+    ori.w #0x0700,%sr
+    move.w #1,4(%a4)
+    move.w %d2,(%a4)
+    moveq #{BACK_ROWS - 1},%d4
+5:  move.w (%a0)+,2(%a4)
+    move.w (%a0)+,2(%a4)
+    dbra %d4,5b
+    move.w (%sp)+,%sr
+    add.w #64,%d2
+    addq.w #1,%d0
+    cmp.w #28,%d0
+    blo.s 6f
+    moveq #0,%d0
+6:  dbra %d3,4b
+    bra.w 90f
+80: tst.b 0x{MINE:X}                   | the scene over: ours put away
+    beq.w 90f
+    clr.b 0x{MINE:X}
+""" + away + f"""
+90: movem.l (%sp)+,%d0-%d4/%a0-%a1/%a4
+99: rts
+    .even
+""" + shadow_data + """back:
+""" + "".join(f"    .word {words(col)}\n" for col in back) + "fixed:\n" + "".join(
+        f"    .word 0x{s * 64:X}, {len(col) - 1}, {words(col)}\n" for s, col in fixed) + "    .word -1\n",
+        why="1P Plus character select: the story's world (main loop)")
+    rom.write(FRAME_WORK, jsr(code), expect=jsr(prev), why="the frame's game work: the 1P Plus select's world")
+    used = {a >> 8 for _, col in fixed for _, a in col} | {a >> 8 for col in back for _, a in col}
+    used |= {a >> 8 for sizes in shadows for phases in sizes for cols in phases for _, a in cols}
+    used.discard(0)
+    colours_in_the_vblank(rom, pals, sorted(used | set(FADE_PALETTES)), dict(pal_words))
+    lower_the_ships(rom)
+    hits = [h for h in range(0x30600, len(rom.data) - 16, 2)
+            if rom.data[h:h + 6] == bytes.fromhex(NO_SWAP_PATTERN) and rom.data[h + 6] == 0x67
+            and rom.u32(h + 8) == 0x4EF82662]   # (jmp 0x2662, short address)
+    assert len(hits) == 1, hits
+    rom.write(hits[0] + 6, b"\x60", expect=b"\x67",
+              why="patch 360 undone: the halfway character select back in 1 PLAYER PLUS (the user, 2026-12-04)")
+
+
+def lower_the_ships(rom):
+    """SHIP_DROP / NAME_DROP: patch 510's ships' y (move.w #76,d1 ; cmp.b #kid,<KID>) and its names' fix places
+    (move.w #<fix address>,(a4) in its code) changed in place - same sizes."""
+    old_y, kid = 76, 0x100909
+    starts = []
+    for i in range(2):
+        hits = [h for h in range(0x30600, len(rom.data) - 12, 2)
+                if rom.data[h:h + 12] == bytes.fromhex("323C%04X0C39%04X" % (old_y, i)) + kid.to_bytes(4, "big")]
+        assert len(hits) == 1, hits
+        rom.write(hits[0] + 2, (old_y + SHIP_DROP).to_bytes(2, "big"), expect=old_y.to_bytes(2, "big"),
+                  why="patch 510's ship %d: SHIP_DROP px lower" % i)
+        starts.append(hits[0])
+    if NAME_DROP:
+        cells = {0x7000 + (c + k) * 32 + 7 + h for c in (6, 31) for k in range(3) for h in range(2)}
+        hits = [h for h in range(min(starts), min(starts) + 0x1000, 2)
+                if rom.u16(h) == 0x38BC and rom.u16(h + 2) in cells]
+        assert len(hits) == 36, len(hits)
+        for h in hits:
+            v = rom.u16(h + 2)
+            rom.write(h + 2, (v + NAME_DROP).to_bytes(2, "big"), expect=v.to_bytes(2, "big"),
+                      why="patch 510's names: NAME_DROP rows lower")
+    # patch 510's red names hidden (the frames carry the names now): each letter's word (move.w #word,2(a4)) blank
+    cells = {0x7000 + (c + k) * 32 + 7 + NAME_DROP + h for c in (6, 31) for k in range(3) for h in range(2)}
+    hits = [h for h in range(min(starts), min(starts) + 0x1000, 2)
+            if rom.u16(h) == 0x38BC and rom.u16(h + 2) in cells]
+    assert len(hits) == 36, len(hits)
+    for h in hits:
+        assert rom.u16(h + 4) == 0x397C and rom.u16(h + 8) == 2
+        v = rom.u16(h + 6)
+        if v != 0x00FF:
+            rom.write(h + 6, b"\x00\xFF", expect=v.to_bytes(2, "big"), why="patch 510's names: hidden (the frames)")
+
+
+def colours_in_the_vblank(rom, pals, fade_palettes, own_colours):
+    """The user (2026-12-04, BackBit): static lines near the top of the screen from the how-to-play on, in play too
+    (not in MAME) - colours read or written while the picture is drawn. Three did it, each frame:
+      * patch 550's pieces' shadow colour: checked (a read) from the sprite set-up list, which runs on into the
+        picture (MAME lines 38-230) - its check skipped, the colour written here instead;
+      * patch 580's how-to-play: its boxes' and pictures' colours written from the main loop (lines 27-184) - its
+        writes skipped (a jump over them, same size), written here instead while it's up;
+      * this patch's own colours (from the main loop) - written here instead while the select is up.
+    Here = first thing in the vblank (the hook patches 270 / 390 use), before the game's long vblank work.
+    The fades' colours come from the ROM, not read back from bank 0: on real hardware the halfway's fade in climbed
+    to white and then jumped to the picture (the user's video, BackBit, 2026-12-05) - its reads of bank 0 came back
+    wrong there (not in MAME; the fade out, reading the same way, looked right). Each palette's 15 colours: this
+    patch's own (as written each frame), or the game's colour table (GAME_COLOURS) - checked against bank 0 in MAME
+    on both selects (every one matched)."""
+    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+
+    # patch 550: tst.b SHOWN ; beq.s 9f ; cmp.w #colour,<palette 0xF4's colour 1> -> the beq made a bra
+    shown550, first550 = 0x10CE00, 0x400000 + 0xF4 * 32 + 2
+    hits = [h for h in range(0x30600, len(rom.data) - 16, 2) if rom.u16(h) == 0x4A39 and rom.u32(h + 2) == shown550
+            and rom.data[h + 6] == 0x67 and rom.u16(h + 8) == 0x0C79 and rom.u32(h + 12) == first550]
+    assert len(hits) == 1, hits
+    at = hits[0]
+    colour550 = rom.u16(at + 10)
+    rom.write(at + 6, b"\x60", expect=b"\x67", why="patch 550's shadow colour: written in the vblank instead")
+
+    # patch 580: cmp.w #c0,<palette 0x0D's colour 1> ; beq.s ; move.w #c0,.. ; move.w #c1,.. ; lea art_pals(pc),a0 ;
+    # 4: move.l (a0)+,d0 ; beq.s <past the loop> ... -> the cmp made a bra.w past the loop (and 2 nops)
+    drawn580, box580 = 0x10CE0C, 0x400000 + 0x0D * 32 + 2
+    hits = [h for h in range(0x30600, len(rom.data) - 40, 2)
+            if rom.u16(h) == 0x0C79 and rom.u32(h + 4) == box580 and rom.data[h + 8] == 0x67]
+    assert len(hits) == 1, hits
+    at = hits[0]
+    c0 = rom.u16(at + 2)
+    assert rom.u16(at + 10) == 0x33FC and rom.u16(at + 12) == c0 and rom.u32(at + 14) == box580
+    assert rom.u16(at + 18) == 0x33FC and rom.u32(at + 22) == box580 + 2
+    c1 = rom.u16(at + 20)
+    lea = at + 26
+    assert rom.u16(lea) == 0x41FA
+    art_pals = lea + 2 + int.from_bytes(rom.data[lea + 2:lea + 4], "big", signed=True)
+    assert rom.u16(lea + 4) == 0x2018 and rom.data[lea + 6] == 0x67
+    past = lea + 8 + int.from_bytes(rom.data[lea + 7:lea + 8], "big", signed=True)
+    old = bytes(rom.data[at:at + 8])
+    rom.write(at, bytes.fromhex("6000") + (past - at - 2).to_bytes(2, "big") + bytes.fromhex("4E714E71"), expect=old,
+              why="patch 580's how-to-play colours: written in the vblank instead")
+
+    print("  (the halfway fade's palettes: %s)" % " ".join("%02X" % n for n in fade_palettes))
+    half = (len(fade_palettes) + 1) // 2
+    def source(n):                     # a palette's 15 colours, as they'll be in bank 0 on the select
+        if n in own_colours:
+            ws = list(own_colours[n])
+            return ws + [0] * (15 - len(ws))
+        assert n < 0xBB, "palette %02X: not this patch's, past the game's colour table" % n
+        return [rom.u16(GAME_COLOURS + 32 * n + 2 * c) for c in range(1, 16)]
+    entry = lambda n: "    .long 0x%X, src_%02X\n" % (0x400000 + 32 * n + 2, n)
+    lists = "fade_list:\n" + "".join(entry(n) for n in fade_palettes[:half]) + \
+        "    .long 0\nfade_list2:\n" + "".join(entry(n) for n in fade_palettes[half:]) + \
+        "    .long 0\n" + "".join("src_%02X:\n    .word %s\n" % (n, ", ".join("0x%X" % w for w in source(n)))
+                               for n in fade_palettes) + \
+        "fade_levels:\n" + "".join("    .byte %s\n" % ", ".join(str((c * k + 8) // 16) for c in range(16)) for k in range(16))
+    VBLANK_START = 0x1308
+    assert rom.u16(VBLANK_START) == 0x4EB9
+    prev = rom.u32(VBLANK_START + 2)
+    out_frames = 16 * FADE_STEP_FRAMES
+    code = rom.place_code(f"""
+    tst.b 0x{SYSTEM_MODE:X}
+    bne.w 9f
+    movem.l %d0-%d3/%a0-%a3,-(%sp)
+    cmp.b #60,0x{P1_LEVEL:X}           | (the halfway's fade: allowed again once the level is past 60)
+    beq.s 22f
+    clr.b 0x{FADE_DONE:X}
+22: tst.b 0x{PLUS:X}                   | this patch's fades use the second colour bank: cleared to black a piece
+    beq.w 30f                          | a frame beforehand (the god scene's last frames, or the select's)
+    tst.b 0x{FADE:X}
+    bne.w 30f
+    tst.b 0x{FADING_OUT:X}
+    bne.w 30f
+    cmp.b #25,0x{P1_SUB:X}             | the halfway: the god scene ending
+    bne.s 24f
+    cmp.b #60,0x{P1_LEVEL:X}
+    bne.s 24f
+    tst.b 0x{FADE_DONE:X}              | (once only)
+    bne.s 24f
+    bsr.w clear_piece
+    bne.s 30f
+    cmp.b #16,0x{WELL_FADE:X}          | its last frame (the game moves on when this reaches 15): the fade in starts
+    bne.s 30f
+{'    move.b #1,0x%X' % FADE if HALFWAY_FADE_IN else '    nop'}
+    move.b #1,0x{FADE_DONE:X}
+    clr.b 0x{FADE_COUNT:X}
+    bra.s 30f
+24: tst.b 0x{MINE:X}                   | the select up: the fade out starts in its last frames
+    beq.s 21f
+""" + ("" if FADE_OUT else "    bra.s 30f\n") + f"""
+    bsr.w clear_piece
+    bne.s 30f
+    tst.w 0x{SELECT_PICKED:X}
+    beq.s 30f
+    cmp.w #{out_frames},0x{SELECT_TIMER:X}
+    bhi.s 30f
+    move.b #1,0x{FADING_OUT:X}
+    clr.b 0x{OUT_COUNT:X}
+    bra.s 30f
+21: clr.b 0x{BANK_CLEARED:X}
+30: move.b %d0,0x3A001F                | (our colours below: into bank 0)
+    tst.b 0x{shown550:X}               | patch 550: the pieces' shadow colour
+    beq.s 1f
+    lea 0x{first550:X},%a1
+    moveq #14,%d0
+2:  move.w #0x{colour550:X},(%a1)+
+    dbf %d0,2b
+1:  tst.b 0x{drawn580:X}               | patch 580: the how-to-play's colours
+    beq.s 3f
+    move.w #0x{c0:X},0x{box580:X}
+    move.w #0x{c1:X},0x{box580 + 2:X}
+    lea 0x{art_pals:X},%a0
+4:  move.l (%a0)+,%d0
+    beq.s 3f
+    move.l %d0,%a1
+    moveq #14,%d1
+5:  move.w (%a0)+,(%a1)+
+    dbf %d1,5b
+    bra.s 4b
+3:
+6:  tst.b 0x{MINE:X}                   | this patch: the select's colours
+    beq.w 8f
+{pals}
+8:  tst.b 0x{FADE:X}                   | the fade in: black, then the select's colours copied into bank 1 a step
+    beq.w 49f                          | brighter each time
+    clr.b 0x{METER_PENDING:X}
+    clr.b 0x{GHOST_PENDING:X}
+    moveq #0,%d0
+    move.b 0x{FADE_COUNT:X},%d0
+    addq.b #1,0x{FADE_COUNT:X}
+    sub.w #{FADE_BLACK},%d0
+    bmi.w {'46f' if FADE_TEST_FULL else '48f'}
+    move.w %d0,%d3                     | (d3 bit 0: which half of the palettes)
+    divu #{FADE_IN_STEP_FRAMES},%d0
+    and.l #0xFFFF,%d0
+    addq.w #1,%d0
+    cmp.w #16,%d0
+    bhs.w 47f
+{'46: moveq #16,%d0' + chr(10) + '    move.b 0x' + format(FADE_COUNT, 'X') + ',%d3' if FADE_TEST_FULL else ''}
+    bsr.w fade_copy
+    bra.s 48f
+47: clr.b 0x{FADE:X}                   | full brightness: bank 0 shown again. Bank 1 is not cleared again for the
+    move.b %d0,0x3A001F                | fade out (BANK_CLEARED stays 8): the fade in only wrote palettes the fade
+    bra.w 59f                          | out rewrites. (A try at fading in bank 0 itself, no switching: the flash
+48: move.b %d0,0x3A000F                | stayed and the god scene's last frames broke up - the user, 2026-12-05.)
+    bra.w 59f
+49: tst.b 0x{FADING_OUT:X}             | the fade out: the select's colours copied into bank 1 a step darker each
+    beq.w 59f                          | time, then black a while (the map coming up), then bank 0 again
+    clr.b 0x{METER_PENDING:X}
+    clr.b 0x{GHOST_PENDING:X}
+    moveq #0,%d0
+    move.b 0x{OUT_COUNT:X},%d0
+    addq.b #1,0x{OUT_COUNT:X}
+    move.w %d0,%d3
+    cmp.w #{out_frames + FADE_OUT_HOLD},%d0
+    bhs.s 57f
+    divu #{FADE_STEP_FRAMES},%d0
+    and.l #0xFFFF,%d0
+    cmp.w #16,%d0
+    bhs.s 58f
+    neg.w %d0
+    add.w #15,%d0                      | brightness 15 down to 0
+    bsr.w fade_copy
+    cmp.b #1,0x{OUT_COUNT:X}           | (its first frame copied only half the palettes: bank 0 still shown)
+    bne.s 58f
+    move.b %d0,0x3A001F
+    bra.s 59f
+58: move.b %d0,0x3A000F
+    bra.s 59f
+57: clr.b 0x{FADING_OUT:X}
+    clr.b 0x{BANK_CLEARED:X}
+    move.b %d0,0x3A001F
+59: movem.l (%sp)+,%d0-%d3/%a0-%a3
+9:  jmp 0x{prev:X}
+
+clear_piece:                           | bank 1: its next eighth (1 KB) cleared; Z clear while some is left to do
+    moveq #0,%d0
+    move.b 0x{BANK_CLEARED:X},%d0
+    cmp.b #8,%d0
+    bhs.s 2f
+    move.b %d0,0x3A000F
+    moveq #10,%d1
+    lsl.l %d1,%d0
+    lea 0x400000,%a1
+    add.l %d0,%a1
+    moveq #0,%d1
+    moveq #31,%d2
+1:  move.l %d1,(%a1)+
+    move.l %d1,(%a1)+
+    move.l %d1,(%a1)+
+    move.l %d1,(%a1)+
+    move.l %d1,(%a1)+
+    move.l %d1,(%a1)+
+    move.l %d1,(%a1)+
+    move.l %d1,(%a1)+
+    dbf %d2,1b
+    move.b %d0,0x3A001F
+    addq.b #1,0x{BANK_CLEARED:X}
+    moveq #1,%d0                       | (Z clear: not done yet)
+    rts
+2:  moveq #0,%d0                       | (Z set: all clear)
+    rts
+
+fade_copy:                             | d0: brightness 0-16, d3 bit 0: which half of the palettes - each one's
+    move.b %d0,0x3A000F                | colours from the ROM, written into bank 1 at that brightness; 16: the
+    lea fade_list(%pc),%a2             | colours exactly (their low bits too)
+    btst #0,%d3
+    beq.s 5f
+    lea fade_list2(%pc),%a2
+5:  cmp.w #16,%d0
+    beq.s 6f
+    lea fade_levels(%pc),%a0
+    lsl.w #4,%d0
+    add.w %d0,%a0
+1:  move.l (%a2)+,%d0
+    beq.s 9f
+    move.l %d0,%a1
+    move.l (%a2)+,%a3
+    moveq #14,%d2
+3:  move.w (%a3)+,%d1
+    moveq #0,%d3
+    move.w %d1,%d0
+    lsr.w #8,%d0
+    and.w #15,%d0
+    move.b (%a0,%d0.w),%d3
+    lsl.w #4,%d3
+    move.w %d1,%d0
+    lsr.w #4,%d0
+    and.w #15,%d0
+    or.b (%a0,%d0.w),%d3
+    lsl.w #4,%d3
+    move.w %d1,%d0
+    and.w #15,%d0
+    or.b (%a0,%d0.w),%d3
+    move.w %d3,(%a1)+
+    dbf %d2,3b
+    bra.s 1b
+6:  move.l (%a2)+,%d0
+    beq.s 9f
+    move.l %d0,%a1
+    move.l (%a2)+,%a3
+    moveq #14,%d2
+7:  move.w (%a3)+,(%a1)+
+    dbf %d2,7b
+    bra.s 6b
+9:  rts
+    .even
+""" + lists, why="the vblank: the shadow, how-to-play and select colours first")
+    rom.write(VBLANK_START, jsr(code), expect=jsr(prev), why="the vblank: 1P Plus's colours first (550 / 580 / 590)")
