@@ -806,6 +806,29 @@ def apply(rom):
     rom.write(hits[0] + 6, b"\x60", expect=b"\x67",
               why="patch 360 undone: the halfway character select back in 1 PLAYER PLUS (the user, 2026-12-04)")
     ending_layout_from_its_first_frame(rom)
+    no_whoosh_when_the_build_up_is_skipped(rom)
+
+
+def no_whoosh_when_the_build_up_is_skipped(rom):
+    """The user (2026-11-03 / 2026-12-05): Start during the story, or BACK from OPTIONS, comes back to the finished
+    title (patch 050 cuts the logo's build-up), but the build-up's whoosh (sound 0xFD, the sound test's FX #30) still
+    played over it: attract step 3 asks for it as it hands over to step 4, and 050 makes its cut only after. Both
+    come with patch 040's "open the menu once the title is up" note (PENDING) - with it set, no whoosh. (AES only;
+    the title's other ways in - power on, after the high scores or the story - keep it.)"""
+    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    at, pending, sound, queue = 0x7328, 0x10C004, 0x10054C, 0x8BD2
+    old = bytes.fromhex("13FC00FD0010054C") + bytes.fromhex("4EBA") + (queue - (at + 10)).to_bytes(2, "big")
+    code = rom.place_code(f"""
+    tst.b 0x{SYSTEM_MODE:X}
+    bne.s 1f
+    tst.b 0x{pending:X}
+    beq.s 1f
+    rts                                | (the build-up is about to be cut: no whoosh)
+1:  move.b #0xFD,0x{sound:X}
+    jmp 0x{queue:X}
+""", why="the title's build-up whoosh: not when Start / BACK skips the build-up (AES)")
+    rom.write(at, jsr(code) + bytes.fromhex("4E714E714E71"), expect=old,
+              why="attract step 3's whoosh: through the skip check (AES)")
 
 
 def ending_layout_from_its_first_frame(rom):
