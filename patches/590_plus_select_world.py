@@ -817,6 +817,7 @@ def apply(rom):
     shadows_through_the_quit(rom)
     title_colours_from_a_frame_start(rom)
     pause_menus_for_release(rom)
+    beta_mark(rom)
 
 
 HTP_FADE = False                # the how-to-play's end: True = a fade out to black; False = a clean cut to black (the
@@ -2221,3 +2222,92 @@ order: .byte {table}
 """, why="ORIGINAL GAME (release): no pause menu - its requests dropped")
         rom.write(old, bytes.fromhex("4EF9") + none.to_bytes(4, "big"), expect=bytes(rom.data[old:old + 6]),
                   why="ORIGINAL GAME (release): no pause menu")
+
+
+BETA_LABEL = "BETA 1"           # the build's name: on the title (top left) and under 1P Plus's pause menu ("" = none)
+BETA_TITLE_AT = (4, 4)          # fix column and row of its first letter on the title: top left (inside the CRT-safe area)
+BETA_PAUSE_ROW = 22             # the pause box's last row (patch 200's box: rows 10-22, columns 13-26)
+
+
+def beta_mark(rom):
+    """BETA_LABEL on the title and in 1P Plus's pause box, so a copy passed around shows which build it is.
+    * The title: drawn in the menus' small font (palette 0, the letters from 0x0A00, digits from 0x0A1A) at
+      BETA_TITLE_AT on every frame of attract step 9 (the title with PRESS START / the menu; not OPTIONS or the
+      SOUND TEST, which clear it), from the set-up list's hook in the vblank (as patch 340's PLUS logo).
+    * The pause box: on its last row, centred, in its letters on black (patch 200's, a 1 added), drawn after the
+      frame's game work while paused (patch 200 has saved what's under the box by then and draws the box itself;
+      on resume it puts that back before the pause ends, so the label goes with it)."""
+    if not BETA_LABEL:
+        return
+    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    system, top_mode, step, menu, plus, paused = 0x10FD82, 0x100546, 0x1006F0, 0x10C002, 0x10C036, 0x10C100
+    small = lambda ch: 0x0420 if ch == " " else (0x0A1A + int(ch) if ch.isdigit() else 0x0A00 + ord(ch) - 65)
+    col, row = BETA_TITLE_AT
+    assert 3 <= col and col + len(BETA_LABEL) - 1 <= 36 and 4 <= row <= 28, "the BETA mark: outside the safe area"
+    title_words = ", ".join("0x%04X" % small(c) for c in BETA_LABEL)
+
+    # the pause box's letters on black (colour 1 behind them): patch 200's tiles, found by their pixels
+    def on_black(n):
+        at = n * 32
+        t = [[(rom.fix[at + rom.FIX_COLUMN_BYTE[x] + y] >> (0 if x % 2 == 0 else 4)) & 15 for x in range(8)] for y in range(8)]
+        return [[c or 1 for c in r] for r in t]
+    box = []
+    for ch in BETA_LABEL:
+        px = [[1] * 8 for _ in range(8)] if ch == " " else on_black(small(ch))
+        box.append(rom.add_fix_tile(px, why="pause box: " + (ch if ch != " " else "black"), share=True))
+    first_col = 13 + (14 - len(BETA_LABEL)) // 2
+    box_at = 0x7000 + first_col * 32 + BETA_PAUSE_ROW
+
+    lst = 0x136A                       # the set-up list's hook (patch 340's chain: the title's PLUS logo)
+    assert rom.u16(lst) == 0x4EB9
+    prev = rom.u32(lst + 2)
+    title = rom.place_code(f"""
+    jsr 0x{prev:X}
+    tst.b 0x{top_mode:X}
+    bne.s 9f
+    tst.b 0x{system:X}
+    bne.s 9f
+    cmp.b #9,0x{step:X}                | the title, PRESS START or the menu up
+    bne.s 9f
+    cmp.b #2,0x{menu:X}                | (not OPTIONS / the SOUND TEST)
+    bhs.s 9f
+    movem.l %d0/%a0-%a1,-(%sp)
+    lea 0x3C0000,%a0
+    move.w #32,4(%a0)
+    move.w #0x{0x7000 + col * 32 + row:X},(%a0)
+    lea words(%pc),%a1
+    moveq #{len(BETA_LABEL) - 1},%d0
+1:  move.w (%a1)+,2(%a0)
+    dbf %d0,1b
+    move.w #1,4(%a0)                   | (the VRAM step back to 1)
+    movem.l (%sp)+,%d0/%a0-%a1
+9:  rts
+words: .word {title_words}
+""", why="the BETA mark on the title")
+    rom.write(lst, jsr(title), expect=jsr(prev), why="the set-up list: the BETA mark on the title")
+
+    work = 0x126A                      # the main loop's frame work (patch 200's pause comes through it)
+    assert rom.u16(work) == 0x4EB9
+    prev = rom.u32(work + 2)
+    pause = rom.place_code(f"""
+    jsr 0x{prev:X}
+    tst.b 0x{paused:X}
+    beq.s 9f
+    tst.b 0x{plus:X}
+    beq.s 9f
+    tst.b 0x{system:X}
+    bne.s 9f
+    movem.l %d0/%a0-%a1,-(%sp)
+    lea 0x3C0000,%a0
+    move.w #32,4(%a0)
+    move.w #0x{box_at:X},(%a0)
+    lea words(%pc),%a1
+    moveq #{len(BETA_LABEL) - 1},%d0
+1:  move.w (%a1)+,2(%a0)
+    dbf %d0,1b
+    move.w #1,4(%a0)                   | (the VRAM step back to 1)
+    movem.l (%sp)+,%d0/%a0-%a1
+9:  rts
+words: .word {", ".join("0x%04X" % t for t in box)}
+""", why="the BETA mark under 1P Plus's pause menu")
+    rom.write(work, jsr(pause), expect=jsr(prev), why="the frame work: the BETA mark in the pause box (1P Plus)")
