@@ -814,6 +814,8 @@ def apply(rom):
     name_entry_underscores(rom)
     options_split(rom)
     level_select_start_black_sooner(rom)
+    shadows_through_the_quit(rom)
+    title_colours_from_a_frame_start(rom)
 
 
 HTP_FADE = False                # the how-to-play's end: True = a fade out to black; False = a clean cut to black (the
@@ -2080,3 +2082,52 @@ def level_select_start_black_sooner(rom):
 9:  jmp 0x{prev:X}
 """, why="OPTIONS: the second colour bank cleared ahead (the how-to-play cut on a level-select start)")
     rom.write(vblank, jsr(code), expect=jsr(prev), why="the vblank: the second colour bank cleared during OPTIONS")
+
+
+def shadows_through_the_quit(rom):
+    """The user (2026-12-05, on the BackBit): TITLE from the 1P Plus pause menu made the NEXT pieces' drop shadows
+    vanish. The quit goes from the floor straight to P1 sub-mode 24 (GAME OVER over the floor, the pieces still
+    up), where patch 550 doesn't show them (this patch's check: 8-12, and 17-20 after a lost floor). Now 24 too
+    (not after the ending; after a lost floor the pieces are put away before 24, so nothing shows there)."""
+    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    p1_sub, after_ending = 0x10066C, 0x10CC0A
+    first = bytes.fromhex("0C390008") + p1_sub.to_bytes(4, "big")
+    hits = [h for h in range(0x30600, len(rom.data) - 24, 2)
+            if rom.u16(h) == 0x4EB9 and rom.data[h + 6:h + 22] == bytes.fromhex("4E71") * 8
+            and rom.data[rom.u32(h + 2):rom.u32(h + 2) + 8] == first]
+    assert len(hits) == 1, "the shadows' check (this patch's): %d found" % len(hits)
+    at, old = hits[0], rom.u32(hits[0] + 2)
+    code = rom.place_code(f"""
+    jsr 0x{old:X}
+    cmp.b #24,0x{p1_sub:X}             | GAME OVER after TITLE from the pause menu: the pieces still up
+    bne.s 9f
+    tst.b 0x{after_ending:X}
+    bne.s 9f
+    moveq #1,%d3
+9:  rts
+""", why="1P Plus: the pieces' shadows through the pause menu's GAME OVER too")
+    rom.write(at + 2, code.to_bytes(4, "big"), expect=old.to_bytes(4, "big"),
+              why="patch 550's floor check: the pause menu's GAME OVER too (1P Plus)")
+
+
+def title_colours_from_a_frame_start(rom):
+    """The user (2026-12-05, on the BackBit): Start during the story (to the title) showed static near the bottom of
+    the screen for a moment. Attract step 0 (0x7068, the title's start) loads all the game's colours (8 KB from the
+    colour table 0x2E51E) in 4 parts, waiting for the next frame after each - but the first part starts at once,
+    wherever the picture is: after a skip it lands while lines ~190-215 are drawn (measured in MAME), and palette
+    writes then show as static on the console. Now (AES) it waits for a frame's start before the first part too."""
+    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    at, table, system, frame_done, flag = 0x7068, 0x2E51E, 0x10FD82, 0x100549, 0x100544
+    old = bytes.fromhex("43F9") + table.to_bytes(4, "big")      # lea <colour table>,a1
+    code = rom.place_code(f"""
+    tst.b 0x{system:X}
+    bne.s 9f
+    clr.b 0x{frame_done:X}               | (as the game waits after each part)
+    clr.b 0x{flag:X}
+1:  tst.b 0x{flag:X}
+    beq.s 1b
+    clr.b 0x{flag:X}
+9:  lea 0x{table:X},%a1
+    rts
+""", why="the title's colours: their first part from a frame's start too (AES)")
+    rom.write(at, jsr(code), expect=old, why="attract step 0: wait for a frame before loading the colours (AES)")
