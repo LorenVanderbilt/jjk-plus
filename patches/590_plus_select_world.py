@@ -823,6 +823,7 @@ def apply(rom):
     mvs_start_without_credits(rom)
     mvs_insert_coin(rom)
     no_old_hold_text(rom)
+    original_game_original_text(rom)
 
 
 HTP_FADE = False                # the how-to-play's end: True = a fade out to black; False = a clean cut to black (the
@@ -2463,3 +2464,37 @@ def no_old_hold_text(rom):
     blank = 0x2407                                      # patch 170's FIX_BLANK
     rom.write(at + 16, blank.to_bytes(2, "big") * 4, expect=word,
               why="patch 100's old HOLD text: blank (no one-frame flash at the top right, 1P Plus)")
+
+
+def original_game_original_text(rom):
+    """The user (2026-12-05): "i was hoping to keep the original untouched. is it possible for each mode to have its
+    own text?" - patch 350's rewritten English (the user's text review) now shows only in 1 PLAYER PLUS and in the
+    story; the original game is back to SNK's English (its how-to-play pages, the gods' dialogue, the ending). The
+    story keeps the rewrite (the user's pick: it plays from the title, before a game is chosen). 350's three table
+    pickers (lea the original's table ; tst.b <home> ; bne.s 9f ; lea the copy ; 9: rts) get a check of their own in
+    place of the tst / bne (same size): the dialogue's and the scene scripts' copies in a 1P Plus game; the story
+    table's (the story and the original how-to-play's pages) unless a game is on that isn't 1P Plus."""
+    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    plus, user_mode = 0x10C036, 0x10FDAF
+    tables = {0x2C86A: "the dialogue", 0x2C73A: "the scene scripts", 0x2DBE4: "the story / how-to-play"}
+    in_plus = rom.place_code(f"""
+    tst.b 0x{plus:X}                   | Z clear (the rewrite) in a 1P Plus game
+    rts
+""", why="text: the rewrite in 1P Plus only")
+    story = rom.place_code(f"""
+    tst.b 0x{plus:X}
+    bne.s 9f                           | 1P Plus: the rewrite
+    cmp.b #2,0x{user_mode:X}            | no game on (the story): the rewrite; the original game: SNK's
+9:  rts
+""", why="text: the story's rewrite, SNK's how-to-play in the original game")
+    for orig, what in tables.items():
+        for reg in (0x41F9, 0x43F9):                    # lea abs.l,a0 / a1
+            pat = reg.to_bytes(2, "big") + orig.to_bytes(4, "big") + bytes.fromhex("4A39") + HOME.to_bytes(4, "big") \
+                + bytes.fromhex("6606") + reg.to_bytes(2, "big")
+            at = rom.data.find(pat, 0x30600)
+            if at > 0:
+                break
+        assert at > 0 and rom.data.find(pat, at + 2) < 0, "patch 350's picker for %s" % what
+        cond = story if orig == 0x2DBE4 else in_plus
+        rom.write(at + 6, jsr(cond) + bytes.fromhex("6706"), expect=pat[6:14],
+                  why="patch 350's %s: SNK's English in the original game" % what)
