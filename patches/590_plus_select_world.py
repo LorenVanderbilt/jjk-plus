@@ -816,6 +816,7 @@ def apply(rom):
     level_select_start_black_sooner(rom)
     shadows_through_the_quit(rom)
     title_colours_from_a_frame_start(rom)
+    pause_menus_for_release(rom)
 
 
 HTP_FADE = False                # the how-to-play's end: True = a fade out to black; False = a clean cut to black (the
@@ -2131,3 +2132,92 @@ def title_colours_from_a_frame_start(rom):
     rts
 """, why="the title's colours: their first part from a frame's start too (AES)")
     rom.write(at, jsr(code), expect=old, why="attract step 0: wait for a frame before loading the colours (AES)")
+
+
+# Pause menus (the user, 2026-12-05): 1P Plus's reads RESUME / GHOST ON|OFF / (NEXT LEVEL) / RESTART / QUIT; the
+# debugging parts go away for the release with one switch.
+DEBUG_PAUSE = True              # False for the beta / release: no NEXT LEVEL in 1P Plus's pause menu, and no pause
+                                # menu at all in the ORIGINAL GAME (Start does nothing in play, as in the original)
+
+
+def pause_menus_for_release(rom):
+    """1P Plus's pause menu (patch 200: RESUME, NEXT LEVEL, RESTART, GHOST ON|OFF, TITLE) now shows GHOST under
+    RESUME and QUIT for TITLE; NEXT LEVEL only with DEBUG_PAUSE. Its lines are its own (the old order inside):
+    the arrow's line is turned into the old line for what A does and what each line shows (two calls), its last
+    line number changed in place, and TITLE's words made QUIT (a Q on black added). Without DEBUG_PAUSE the
+    ORIGINAL GAME's pause (patch 060's debug menu) isn't reached: a pause request there is dropped."""
+    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    plus, system, paused, pause_req, pcursor, ghost_off = 0x10C036, 0x10FD82, 0x10C100, 0x10C101, 0x10C04F, 0x10C04E
+    RESUME, NEXT, RESTART, GHOST, TITLE = range(5)            # patch 200's lines
+    order = [RESUME, GHOST] + ([NEXT] if DEBUG_PAUSE else []) + [RESTART, TITLE]
+    last = len(order) - 1
+    head = (bytes.fromhex("4A39") + plus.to_bytes(4, "big") + bytes.fromhex("6700"))
+    hits = [h for h in range(0x30600, len(rom.data) - 32, 2) if rom.data[h:h + 8] == head
+            and rom.data[h + 10:h + 16] == bytes.fromhex("4A39") + system.to_bytes(4, "big")
+            and rom.data[h + 20:h + 26] == bytes.fromhex("4A39") + paused.to_bytes(4, "big")]
+    assert len(hits) == 1, "patch 200's pause: %d found" % len(hits)
+    p200 = hits[0]
+    area = lambda pat: [a for a in range(p200, p200 + 0x300, 2) if rom.data[a:a + len(pat)] == pat]
+    one = lambda pat, what: (lambda l: (l[0] if len(l) == 1 else (_ for _ in ()).throw(AssertionError(what + ": %d" % len(l)))))(area(pat))
+
+    # the last line (Up from the first, Down from the last, the drawing's loop)
+    for pat, what in ((bytes.fromhex("13FC0004") + pcursor.to_bytes(4, "big"), "Up's round"),
+                      (bytes.fromhex("0C390004") + pcursor.to_bytes(4, "big"), "Down's round")):
+        a = one(pat, what)
+        rom.write(a + 3, bytes([last]), expect=b"\x04", why="1P Plus pause: %s - %d lines" % (what, last + 1))
+    a = one(bytes.fromhex("0C010004"), "the drawing's last line")
+    rom.write(a + 3, bytes([last]), expect=b"\x04", why="1P Plus pause: the drawing - %d lines" % (last + 1))
+
+    table = ", ".join(map(str, order))
+    # A: move.b PCURSOR,d0 ; beq.w resume -> the old line for the arrow's
+    a = one(bytes.fromhex("1039") + pcursor.to_bytes(4, "big") + bytes.fromhex("6700"), "A's line")
+    act = rom.place_code(f"""
+    moveq #0,%d0
+    move.b 0x{pcursor:X},%d0
+    move.b order(%pc,%d0.w),%d0
+    tst.b %d0
+    rts
+order: .byte {table}
+    .even
+""", why="1P Plus pause: the arrow's line -> what A does")
+    rom.write(a, jsr(act), expect=bytes(rom.data[a:a + 6]), why="1P Plus pause: A by the new order")
+    # drawing: moveq #0,d0 ; move.b d1,d0 ; cmp.b #3,d0 (GHOST: its OFF words) -> the old line for line d1
+    a = one(bytes.fromhex("700010010C000003"), "the drawing's line")
+    shown = rom.place_code(f"""
+    moveq #0,%d0
+    move.b %d1,%d0
+    move.b order(%pc,%d0.w),%d0
+    cmp.b #3,%d0
+    rts
+order: .byte {table}
+    .even
+""", why="1P Plus pause: line d1 -> the words it shows")
+    rom.write(a, jsr(shown) + bytes.fromhex("4E71"), expect=bytes.fromhex("700010010C000003"),
+              why="1P Plus pause: the lines drawn in the new order")
+
+    # TITLE -> QUIT: the items' words (lea items(pc),a1 after mulu #22,d0); Q on black added (the menu's letters)
+    a = one(bytes.fromhex("C0FC001643FA"), "the items' words")
+    items = a + 4 + 2 + int.from_bytes(rom.data[a + 6:a + 8], "big", signed=True)
+    W = 11
+    word = lambda line, i: rom.u16(items + 2 * (line * W + i))
+    resume = [word(RESUME, i) for i in range(W)]
+    title = [word(TITLE, i) for i in range(W)]
+    letter_t, letter_i, black = title[0], title[1], title[W - 1]
+    letter_u = resume[3]                                       # R E S U M E
+    at = (0x0A00 + 16) * 32                                     # the font's small Q
+    q = [[(rom.fix[at + rom.FIX_COLUMN_BYTE[x] + y] >> (0 if x % 2 == 0 else 4)) & 15 for x in range(8)] for y in range(8)]
+    letter_q = rom.add_fix_tile([[c or 1 for c in row] for row in q], why="pause box: Q")
+    quit_words = [letter_q, letter_u, letter_i, letter_t] + [black] * (W - 4)
+    rom.write(items + 2 * TITLE * W, b"".join(w.to_bytes(2, "big") for w in quit_words),
+              expect=b"".join(w.to_bytes(2, "big") for w in title), why="1P Plus pause: TITLE reads QUIT")
+
+    if not DEBUG_PAUSE:                # the ORIGINAL GAME's pause: none (patch 200's "old: jmp <060's pause>")
+        old = p200 + 6 + 2 + int.from_bytes(rom.data[p200 + 8:p200 + 10], "big", signed=True)
+        assert rom.u16(old) == 0x4EF9, "patch 200's way to 060's pause"
+        none = rom.place_code(f"""
+    clr.b 0x{pause_req:X}
+    clr.b 0x{paused:X}
+    jmp 0x174A
+""", why="ORIGINAL GAME (release): no pause menu - its requests dropped")
+        rom.write(old, bytes.fromhex("4EF9") + none.to_bytes(4, "big"), expect=bytes(rom.data[old:old + 6]),
+                  why="ORIGINAL GAME (release): no pause menu")

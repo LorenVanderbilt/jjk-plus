@@ -25,7 +25,7 @@ hard_drop  plus_1-1  1 PLAYER PLUS: hard drops (Up) with the landing sound
 floor_transition  title  1 PLAYER PLUS from the title: a floor played to the end - the brick curtain, CLEAR BONUS, the next floor sliding in (10 px well)
 lock_reset  plus_stage3_2  1 PLAYER PLUS: a landed piece slid and rotated on the ground - each move restarts its lock delay (up to 15)
 ghost  plus_stage4  1 PLAYER PLUS: the ghost piece - a pulsing outline where the falling piece will land, gone once it's down
-pause_ghost  plus_early  1 PLAYER PLUS: the pause menu in the well - the ghost switched off, a piece dropped, switched on again
+pause_ghost  plus_early  1 PLAYER PLUS: the pause menu in the well (RESUME / GHOST / NEXT LEVEL / RESTART / QUIT) - the ghost switched off, a piece dropped, switched on again
 big_vehicle  plus_early  1 PLAYER PLUS: the 24 x 24 airship in the well, its hitbox a whole block wide
 no_portrait  plus_prefloor  1 PLAYER PLUS: before the first floor - the NEXT box stays empty (no kid's portrait) until the first piece
 next_queue  plus_prefloor  1 PLAYER PLUS: the two pieces after NEXT, small, side by side under it - they move up as pieces spawn
@@ -34,7 +34,7 @@ game_over  plus_lose  1 PLAYER PLUS: losing a floor - the grey-out, CONTINUE and
 bonus_window  plus_floor_clear  1 PLAYER PLUS: CLEAR BONUS - the tower in the curtain window (never black), the airship on see-through tiles
 smooth_fall  plus_early  1 PLAYER PLUS: pieces falling slowly - drawn at their exact height (a pixel at a time, no 2 px steps)
 logo  title  the title logo builds up shaded (balloon letters) from the star's sparkle on (AES)
-plus_quit  boot  1 PLAYER PLUS from power-on: NEXT LEVEL to floor 2, then TITLE from the pause menu - GAME OVER keeps the floor as it was (gold row, NEXT box), then the title
+plus_quit  boot  1 PLAYER PLUS from power-on: NEXT LEVEL to floor 2, then QUIT from the pause menu (RESUME / GHOST / NEXT LEVEL / RESTART / QUIT) - GAME OVER keeps the floor as it was (gold row, NEXT box, the pieces' shadows), then the title
 plus_select  title  1 PLAYER PLUS character select (stop-gap, patch 510): Right AMY, Left ROD, Right, A - the girl's map and first floor
 plus_how_to_play  plus_how_to_play  1 PLAYER PLUS how-to-play: the lesson level (well at the left, the kids pressing the pad's buttons - the boy pops to D, the girl hops to C), captions, the L-BALL's sphere, the ship's quieter putter
 plus_select2  plus_before_select  1 PLAYER PLUS character select in the story's world (patch 590): the meadow, the banner, the brown frame and name round the highlighted kid, the shadows bobbing, the 25 s limit; the fade out to the map
