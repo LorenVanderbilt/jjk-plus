@@ -1663,7 +1663,9 @@ def name_entry_underscores(rom):
 
 # OPTIONS split (the user, 2026-12-05; mock-up options_mock.png OK'd): OPTIONS = LEVEL SELECT / DIFFICULTY / SOUND TEST
 # / BACK, and LEVEL SELECT opens a page of its own: GAME ORIGINAL|1P PLUS / LEVEL / TEST / BACK (back to OPTIONS).
-LEVEL_SELECT_IN_OPTIONS = True  # False for the beta: OPTIONS is just DIFFICULTY / SOUND TEST / BACK (no level select)
+import os
+RELEASE = os.environ.get("HACK_RELEASE") == "1"   # tools/hackbuild.py --release: the debugging tools left out
+LEVEL_SELECT_IN_OPTIONS = not RELEASE   # False (release): OPTIONS is just DIFFICULTY / SOUND TEST / BACK
 OPT_LINE = 0x10CDC2             # spare RAM: 16 words, a line being built (to 0x10CDE1)
 OPT_PAGE = 0x10CDE2             # spare RAM: 0 OPTIONS, 1 LEVEL SELECT
 OPT_CURSOR = 0x10CDE3           # spare RAM: the arrow's line on the page shown
@@ -2137,7 +2139,7 @@ def title_colours_from_a_frame_start(rom):
 
 # Pause menus (the user, 2026-12-05): 1P Plus's reads RESUME / GHOST ON|OFF / (NEXT LEVEL) / RESTART / QUIT; the
 # debugging parts go away for the release with one switch.
-DEBUG_PAUSE = True              # False for the beta / release: no NEXT LEVEL in 1P Plus's pause menu, and no pause
+DEBUG_PAUSE = not RELEASE       # False (release): no NEXT LEVEL in 1P Plus's pause menu, and no pause
                                 # menu at all in the ORIGINAL GAME (Start does nothing in play, as in the original)
 
 

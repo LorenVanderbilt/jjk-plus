@@ -14,6 +14,8 @@ repo: commit only when the user says so.)
 - `roms/joyjoy.zip` (the original game, never modified or committed), `roms/neogeo.zip` (MVS BIOS), `roms/aes.zip`
   (ngdevkit's open AES BIOS). `tools/hackbuild.py` applies `patches/*.py` (in name order) and writes `build/roms/`
   (MVS) and `build/aes/` (AES cartridge + software list). `./run.sh` builds and plays (AES by default).
+  `tools/hackbuild.py --release` makes a release build: the debugging tools left out (patches read `HACK_RELEASE`;
+  patch 590's LEVEL_SELECT_IN_OPTIONS and DEBUG_PAUSE). Every other build - run.sh, regress - is a development build.
 - A patch = `NAME`, `DESCRIPTION`, `apply(rom)`: `rom.write(addr, new, expect=old, why=...)` (fails loudly if the
   ROM doesn't match), `rom.place_code(asm)` (assembles into free space, 0x30600+), `rom.alloc`, tile helpers.
 - Saves: `sta/aes/NAME.sta` (MAME save states, not committed). Tests: `tests/clips.txt` + `tests/clips/*.inp`,

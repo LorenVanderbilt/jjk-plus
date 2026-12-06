@@ -436,7 +436,12 @@ def main():
     ap.add_argument("--only", nargs="+", metavar="NAME", help="apply only these patches")
     ap.add_argument("--skip", nargs="+", metavar="NAME", default=[], help="apply all but these patches")
     ap.add_argument("--list", action="store_true", help="list available patches and exit")
+    ap.add_argument("--release", action="store_true",
+                    help="a release build: the debugging tools left out (patches read the HACK_RELEASE environment variable)")
     args = ap.parse_args()
+    if args.release:                            # (read by the patches as they load: hackbuild.RELEASE)
+        os.environ["HACK_RELEASE"] = "1"
+        print("RELEASE build: the debugging tools left out")
 
     patches = load_patches()
     if args.list:
