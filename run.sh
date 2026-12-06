@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build the patched Puzzled / Joy Joy Kid ROM set and play it in MAME - as the AES home console by default.
 #   ./run.sh                          AES (home console) mode, all patches
-#   ./run.sh --mvs                    arcade (MVS) mode instead (coin = 5, start = 1)
+#   ./run.sh --mvs                    arcade (MVS) mode instead (coin = 5, start = 1; free play: Tab > DIP Switches)
 #   ./run.sh --bios unibios40         use a different BIOS: AES machine: asia (default), japan, devel, unibios40, unibios33 ...
 #                                     arcade machine (--mvs): euro (default), us, japan, unibios40 ...
 #   ./run.sh --only some-patch        just that patch
@@ -34,4 +34,7 @@ if [ "$mode" = aes ]; then
     [ -f build/aes/neogeo.xml ] || { echo "No AES build (need roms/aes.zip) - use --mvs, or see tools/hackbuild.py"; exit 1; }
     exec mame aes -hash build/aes -rompath build/aes -cart joyjoy $bios -input_directory recordings -window -skip_gameinfo -nowaitvsync -ctrlrpath ../neogeo-notes/tools/mame -ctrlr neogeo-keys -autoboot_script ../neogeo-notes/tools/mame/savekey.lua "$@"
 fi
-exec mame joyjoy -rompath build/roms $bios -input_directory recordings -window -skip_gameinfo -nowaitvsync -ctrlrpath ../neogeo-notes/tools/mame -ctrlr neogeo-keys -autoboot_script ../neogeo-notes/tools/mame/savekey.lua "$@"
+# MVS: a standard arcade board (ng_mv4f) running the AES set from its software list - the grown sprite ROMs with
+# the new art (MAME's own joyjoy driver would cut them back: build/roms is only the original-size set).
+[ -n "$bios" ] || bios="-bios euro"
+exec mame ng_mv4f -hash build/aes -rompath "build/aes;roms" -cart1 joyjoy $bios -input_directory recordings -window -skip_gameinfo -nowaitvsync -ctrlrpath ../neogeo-notes/tools/mame -ctrlr neogeo-keys -autoboot_script ../neogeo-notes/tools/mame/savekey.lua "$@"

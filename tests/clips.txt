@@ -40,3 +40,4 @@ plus_how_to_play  plus_how_to_play  1 PLAYER PLUS how-to-play: the lesson level 
 plus_select2  plus_before_select  1 PLAYER PLUS character select in the story's world (patch 590): the meadow, the banner, the brown frame and name round the highlighted kid, the shadows bobbing, the 25 s limit; the fade out to the map
 plus_halfway2  plus_halfway  1 PLAYER PLUS halfway select (patch 590): after the Sun God the select comes back (no fade in for now), the finished kid gone, the other picked after 5 s (A sooner); the fade out to the girl's map
 name_underscores  plus_lose  script=tools/probes/high_score.lua  1P Plus name entry (patch 590, item 15): the 4 slots centred under NAME ENTRY with short underscores, letters entered, B back once, the name finished; the underscores gone after
+plus_hold_flash  plus_prefloor  1P Plus floor start (patch 590 no_old_hold_text): the wall crumbles, READY, the first piece, holds - no one-frame old HOLD text at the top right

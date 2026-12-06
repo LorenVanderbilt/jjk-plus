@@ -818,6 +818,11 @@ def apply(rom):
     title_colours_from_a_frame_start(rom)
     pause_menus_for_release(rom)
     beta_mark(rom)
+    mvs_gets_the_new_game(rom)
+    mvs_coins(rom)
+    mvs_start_without_credits(rom)
+    mvs_insert_coin(rom)
+    no_old_hold_text(rom)
 
 
 HTP_FADE = False                # the how-to-play's end: True = a fade out to black; False = a clean cut to black (the
@@ -2313,3 +2318,148 @@ words: .word {title_words}
 words: .word {", ".join("0x%04X" % t for t in box)}
 """, why="the BETA mark under 1P Plus's pause menu")
     rom.write(work, jsr(pause), expect=jsr(prev), why="the frame work: the BETA mark in the pause box (1P Plus)")
+
+
+HOME = 0x10CDE8                 # spare RAM, never written: 0 = "the home console" (cleared at every start-up)
+
+
+def mvs_gets_the_new_game(rom):
+    """Beta 1: everything new on the MVS too (the user, 2026-12-05: "these changes need to be live for the mvs mode
+    too"). Every patch checked the BIOS's system mode (tst.b 0x10FD82: 0 on the AES) and ran the original code on the
+    MVS. Those checks - only the patches', not the game's own - now read HOME, always 0, so both machines take the
+    new code. Same-size edits: the patches' code doesn't move."""
+    old, new = bytes.fromhex("4A390010FD82"), bytes.fromhex("4A39") + HOME.to_bytes(4, "big")
+    at, n = 0, 0
+    while True:
+        at = rom.data.find(old, at)
+        if at < 0:
+            break
+        if bytes(rom.orig[at:at + 6]) != old:           # a patch's check (the game's own are where they were)
+            rom.write(at, new, expect=old, why="a patch's AES check: the new game on the MVS too")
+            n += 1
+        at += 2
+    assert n == 78, "the patches' AES checks: %d, expected 78" % n
+
+
+SYSTEM_REQUEST = 0x10FDAE       # BIOS: 2 = the attract (no credits), 3 = the title (credits in, MVS)
+COMPULSION_TIMER = 0x10FDDA     # BIOS (MVS): the title's countdown, BCD seconds - a start is forced at 0
+CREDIT_DEC = 0x10FDB0           # BIOS: credits to take from each player (P1-P4, BCD) for CREDIT_DOWN
+CREDIT_DOWN = 0xC00456          # BIOS call: takes the credits in CREDIT_DEC
+
+
+def mvs_coins(rom):
+    """Beta 1, the MVS's coins with the new title menu (the user's picks, 2026-12-05: respect coins, no countdown).
+    With no credits the BIOS never hands the game a Start, so the menu can't open; with a credit, Start opens it
+    (patch 040 refuses the BIOS's start, so the BIOS takes nothing). A game started from the menu - the attract loop
+    seeing user mode 2 (0x6FC0) - now takes one credit itself (BIOS CREDIT_DOWN; free play takes none). Joining and
+    continuing are the BIOS's starts, as in the original. And while the title waits with credits in, the vblank
+    holds the BIOS's countdown at 30 (it never reaches 0, so no forced start; it isn't drawn) - done in
+    mvs_start_without_credits's vblank code."""
+    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    start = 0x6FC0
+    old = bytes.fromhex("7011" "41F90010E000")          # moveq #17,d0 ; lea 0x10E000,a0 (the start's clears)
+    take = rom.place_code(f"""
+    tst.b 0x{SYSTEM_MODE:X}
+    beq.s 9f
+    movem.l %d0-%d7/%a0-%a6,-(%sp)
+    move.l #0x01000000,0x{CREDIT_DEC:X}
+    jsr 0x{CREDIT_DOWN:X}
+    clr.l 0x{CREDIT_DEC:X}
+    movem.l (%sp)+,%d0-%d7/%a0-%a6
+9:  moveq #17,%d0
+    lea 0x10E000,%a0
+    rts
+""", why="MVS: a game started from the title menu takes a credit")
+    rom.write(start, jsr(take) + bytes.fromhex("4E71"), expect=old,
+              why="the attract loop's game start: a credit on the MVS")
+    # (the countdown's hold: in mvs_start_without_credits's vblank code - one hook, the least time on the AES)
+
+
+START_CHANGE = 0x10FDAD         # BIOS: Start / Select pressed this frame (bit 0: P1 Start)
+START_FLAGS = 0x10FDB4          # BIOS: the players whose Start PLAYER_START is given
+PLAYER_START = 0x10B2           # the game's PLAYER_START (patches 040 / 060 / 100's chain in front of it)
+CREDITS = 0xD00034              # MVS backup RAM: credits, BCD (P1's; P2's at +1 when the sides are kept apart)
+HW_DIPS = 0x300001              # MVS hardware DIP switches, low = on: bit 6 = free play
+
+
+def mvs_start_without_credits(rom):
+    """Beta 1, MVS: with no credits the BIOS keeps Start from the game, but the new game uses it during play (the
+    pause menu, skipping the how-to-play, ...). So on the MVS, with no credits and not on free play (then the BIOS
+    gives every Start itself), a P1 Start while P1 is playing (+0x30A = 1: not at CONTINUE, which is 2) is given to
+    PLAYER_START from the vblank, the way the BIOS does it. A player who isn't playing still needs a credit."""
+    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    vblank = 0x1308
+    assert rom.u16(vblank) == 0x4EB9
+    prev = rom.u32(vblank + 2)
+    code = rom.place_code(f"""
+    tst.b 0x{SYSTEM_MODE:X}
+    beq.s 9f
+    cmp.b #1,0x{USER_MODE:X}            | the title waiting with credits in: the countdown held at 30
+    bne.s 1f
+    cmp.b #3,0x{SYSTEM_REQUEST:X}
+    bne.s 9f
+    move.b #0x30,0x{COMPULSION_TIMER:X}
+    bra.s 9f
+1:  cmp.b #2,0x{USER_MODE:X}
+    bne.s 9f
+    btst #0,0x{START_CHANGE:X}
+    beq.s 9f
+    cmp.b #1,0x10090A
+    bne.s 9f
+    tst.w 0x{CREDITS:X}
+    bne.s 9f
+    btst #6,0x{HW_DIPS:X}
+    beq.s 9f
+    movem.l %d0-%d7/%a0-%a6,-(%sp)
+    move.b #1,0x{START_FLAGS:X}
+    jsr 0x{PLAYER_START:X}
+    clr.b 0x{START_FLAGS:X}
+    movem.l (%sp)+,%d0-%d7/%a0-%a6
+9:  jmp 0x{prev:X}
+""", why="MVS: the title's countdown held; P1's Start in play with no credits given to the game (the vblank)")
+    rom.write(vblank, jsr(code), expect=jsr(prev), why="the vblank: the MVS's countdown hold and P1's Start with no credits")
+
+
+def mvs_insert_coin(rom):
+    """Beta 1, MVS: with no credits (and not on free play) Start does nothing, so the title's blinking PRESS START
+    (patch 030) reads INSERT COIN instead - the same 11 letters, in the same place. 030's "on" drawing (11 moves of a
+    letter to 2(a0), the fix layer's data port) now calls this, which writes one word or the other, and skips the
+    rest of it (same size)."""
+    tile = lambda ch: 0x0420 if ch == " " else 0x0A00 + ord(ch) - ord("A")
+    press, coin = "PRESS START", "INSERT COIN"
+    assert len(press) == len(coin)
+    block = b"".join(bytes.fromhex("317C") + tile(c).to_bytes(2, "big") + bytes.fromhex("0002") for c in press)
+    at = rom.data.find(block, 0x30600)
+    assert at > 0 and rom.data.find(block, at + 2) < 0, "patch 030's PRESS START drawing"
+    words = lambda text: "".join(f"    move.w #0x{tile(c):04X},2(%a0)\n" for c in text)
+    draw = rom.place_code(f"""
+    tst.b 0x{SYSTEM_MODE:X}
+    beq.s 1f
+    tst.w 0x{CREDITS:X}
+    bne.s 1f
+    btst #6,0x{HW_DIPS:X}
+    beq.s 1f
+{words(coin)}    rts
+1:
+{words(press)}    rts
+""", why="title: PRESS START, or INSERT COIN on an MVS with no credits")
+    skip = len(block) - 8                               # from after the bra.s to the block's end
+    rom.write(at, bytes.fromhex("4EB9") + draw.to_bytes(4, "big") + bytes([0x60, skip]), expect=block[:8],
+              why="patch 030's PRESS START: INSERT COIN on an MVS with no credits")
+
+
+def no_old_hold_text(rom):
+    """The user (2026-12-05): "in 1p plus, starting a normal game, right after the wall crumble animation plays, i
+    see some kind of sprite flicker at the top right" - patch 100's old HOLD text (the small font, fix row 3, columns
+    29-32) for one frame. Patch 170 replaced it with the big-font sprite label and blanks those fix tiles every frame
+    of a floor, but 100's hold drawing still writes the word each time it runs (a floor's first piece, and every
+    hold), and when that comes after 170's blanking the old word shows until the next frame. Its 4 letters (data
+    after its empty shape: 16 zero bytes, then the words) are now 170's blank."""
+    small = lambda ch: 0x0A00 + ord(ch) - ord("A")
+    word = b"".join(small(c).to_bytes(2, "big") for c in "HOLD")
+    data = bytes(16) + word
+    at = rom.data.find(data, 0x30600)
+    assert at > 0 and rom.data.find(data, at + 2) < 0, "patch 100's HOLD label words"
+    blank = 0x2407                                      # patch 170's FIX_BLANK
+    rom.write(at + 16, blank.to_bytes(2, "big") * 4, expect=word,
+              why="patch 100's old HOLD text: blank (no one-frame flash at the top right, 1P Plus)")
