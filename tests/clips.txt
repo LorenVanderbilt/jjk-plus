@@ -1,5 +1,5 @@
 # name  save  what it shows (one recorded test a line: tests/clips/NAME.inp, played from sta/aes/SAVE.sta)
-menu  title  the title menu: OPTIONS (level select, gods' tests, BOY / GIRL), starting a game from it
+menu  title  the title menu: OPTIONS (LEVEL SELECT / DIFFICULTY / SOUND TEST / BACK) and its LEVEL SELECT page (GAME ORIGINAL / 1P PLUS, LEVEL, TEST, BACK), starting a 1P Plus level from it (black, then the map - no how-to-play flash)
 girl_win  girl_1-1_win  no input: the last piece clears a row, the balloon escapes - the floor-clear sequence (Am)
 boy_win  boy_1-1_win  no input: the last piece clears a row, the balloon escapes - the floor-clear sequence (Rad)
 mercury  boy_stage1_end  no input: end of stage 1 (Rad) - clear bonus, the god of Mercury's scene, the tower map

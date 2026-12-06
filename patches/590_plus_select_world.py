@@ -812,6 +812,8 @@ def apply(rom):
     how_to_play_fade_out(rom)
     balloon_colour_in_the_vblank(rom)
     name_entry_underscores(rom)
+    options_split(rom)
+    level_select_start_black_sooner(rom)
 
 
 HTP_FADE = False                # the how-to-play's end: True = a fade out to black; False = a clean cut to black (the
@@ -1653,3 +1655,428 @@ def name_entry_underscores(rom):
 {draw(UNDERSCORE_BLANK)}9:  jmp 0x{prev:X}
 """, why="1P Plus name entry: the underscores (the vblank)")
     rom.write(vblank, jsr(code), expect=jsr(prev), why="the vblank: the name entry's underscores (1P Plus)")
+
+
+# OPTIONS split (the user, 2026-12-05; mock-up options_mock.png OK'd): OPTIONS = LEVEL SELECT / DIFFICULTY / SOUND TEST
+# / BACK, and LEVEL SELECT opens a page of its own: GAME ORIGINAL|1P PLUS / LEVEL / TEST / BACK (back to OPTIONS).
+LEVEL_SELECT_IN_OPTIONS = True  # False for the beta: OPTIONS is just DIFFICULTY / SOUND TEST / BACK (no level select)
+OPT_LINE = 0x10CDC2             # spare RAM: 16 words, a line being built (to 0x10CDE1)
+OPT_PAGE = 0x10CDE2             # spare RAM: 0 OPTIONS, 1 LEVEL SELECT
+OPT_CURSOR = 0x10CDE3           # spare RAM: the arrow's line on the page shown
+OPT_QUIET = 0x10CDE4            # spare RAM: 1 while the old OPTIONS code runs (its own drawing skipped)
+GAME_PLUS = 0x10C06D            # patch 420's: 1 = LEVEL / TEST start 1 PLAYER PLUS
+
+
+def options_split(rom):
+    """The OPTIONS screen as two pages (see the knobs above). The old OPTIONS code (patches 080 / 420 / 460, one
+    screen of six lines: LEVEL, TEST, DIFFICULTY, SOUND, GAME, BACK) still does what each line does; this runs in
+    front of it: Up / Down, B and the two new lines (LEVEL SELECT, the second BACK) are handled here, the old code's
+    arrow is put on the line the shown one stands for, and the old code's drawing of OPTIONS is skipped (three
+    same-size hooks) - the page is drawn here instead."""
+    import importlib.util, os
+    def load(name, file):
+        spec = importlib.util.spec_from_file_location(name, os.path.join(os.path.dirname(__file__), file))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    m = load("p040", "040_title_menu.py")
+    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    at = lambda row, col: 0x7000 + col * 32 + row
+    COL, ROW0, GAP = m.OPTIONS_COLUMN, 12, 2          # (patch 080's rows: the lines from 12, the heading at 8)
+    head_at = at(ROW0 - 4, COL)
+
+    # 1. patch 080's OPTIONS drawing: lea title0(pc),a1 ; move.w #<heading>,d0 ; moveq #9,d1 ; bsr.w line
+    pat = bytes.fromhex("303C%04X72096100" % head_at)
+    hits = [h - 4 for h in range(0x30600, len(rom.data) - 8, 2)
+            if rom.data[h:h + 8] == pat and rom.u16(h - 4) == 0x43FA]
+    assert len(hits) == 1, "patch 080's OPTIONS drawing: %d found" % len(hits)
+    draw080 = hits[0]
+    title0 = draw080 + 2 + rom.u16(draw080 + 2) - (0x10000 if rom.u16(draw080 + 2) & 0x8000 else 0)
+    endpat = bytes.fromhex("303C%04X72056100" % at(ROW0 + 5 * GAP, COL))   # its BACK (patch 420: line 5)
+    end = rom.data.find(endpat, draw080)
+    assert draw080 < end < draw080 + 400 and rom.u16(end + 10) == 0x4CDF, "patch 080's BACK line / done"
+    done080 = end + 10
+    skip080 = rom.place_code(f"""
+    tst.b 0x{OPT_QUIET:X}
+    bne.w 1f
+    lea 0x{title0:X},%a1
+    move.w #0x{head_at:X},%d0
+    rts
+1:  addq.l #4,%sp
+    jmp 0x{done080:X}
+""", why="OPTIONS: patch 080's drawing skipped (the split pages draw it)")
+    rom.write(draw080, jsr(skip080) + bytes.fromhex("4E71"), expect=bytes(rom.data[draw080:draw080 + 8]),
+              why="patch 080's OPTIONS drawing: skipped while the split pages run")
+
+    # 2. patches 420 (GAME line: cmp.b #2,MENU ; beq.w draw) and 460 (SOUND TEST line: cmp.b #2,MENU ; bne.w skip ;
+    #    lea optline) draw after it: their cmp says "not OPTIONS" while the old code runs quiet
+    cmp_menu = bytes.fromhex("0C390002") + m.MENU.to_bytes(4, "big")
+    shown = rom.place_code(f"""
+    tst.b 0x{OPT_QUIET:X}
+    bne.w 1f
+    cmp.b #2,0x{m.MENU:X}
+    rts
+1:  andi #0xFB,%ccr                    | (Z clear: not OPTIONS)
+    rts
+""", why="OPTIONS: patch 420's / 460's lines not drawn (the split pages draw them)")
+    h420 = [h for h in range(0x30600, len(rom.data) - 20, 2) if rom.data[h:h + 8] == cmp_menu
+            and rom.u16(h + 8) == 0x6700 and rom.data[h + 12:h + 20] == bytes.fromhex("0C390002") + m.USER_MODE.to_bytes(4, "big")]
+    h460 = [h for h in range(0x30600, len(rom.data) - 20, 2) if rom.data[h:h + 8] == cmp_menu
+            and rom.u16(h + 8) == 0x6600 and rom.u16(h + 12) in (0x43FA, 0x43F9)]
+    assert len(h420) == 1 and len(h460) == 1, "patch 420's / 460's OPTIONS line: %d %d" % (len(h420), len(h460))
+    for h, who in ((h420[0], "420's GAME"), (h460[0], "460's SOUND TEST")):
+        rom.write(h, jsr(shown) + bytes.fromhex("4E71"), expect=cmp_menu, why="patch %s line: not drawn while quiet" % who)
+
+    # 3. the pages, in front of the old code (patch 100's menu hands OPTIONS on with its first jmp)
+    menu100 = rom.u32(m.TITLE_WAIT + 2)
+    first = next(a for a in range(menu100, menu100 + 128, 2) if rom.u16(a) == 0x4EF9)
+    old = rom.u32(first + 2)
+    # what each kind of line stands for in the old code (its arrow there), and what it shows
+    LSEL, DIFF, SOUND, BACK, GAME, LEVEL, TEST, BACK2 = range(8)
+    old_line = [5, 2, 3, 5, 4, 0, 1, 5]
+    pages = [([LSEL] if LEVEL_SELECT_IN_OPTIONS else []) + [DIFF, SOUND, BACK], [GAME, LEVEL, TEST, BACK2]]
+    W = m.WIDTH
+    words = m.words
+    tests = ", ".join(words("TEST %s %s" % (name, m.kid(level))) for name, level in m.TESTS)
+    sm = m.SMALL
+    code = rom.place_code(f"""
+    tst.b 0x{m.SYSTEM_MODE:X}
+    bne.w 9f
+    cmp.b #2,0x{m.MENU:X}
+    beq.w 1f
+9:  jmp 0x{old:X}
+1:  movem.l %d0-%d4/%a0-%a2,-(%sp)
+    move.w 0x{m.P1_HELD:X},-(%sp)      | (P1's and P2's held / new presses: put back after)
+    move.w 0x{m.P2_HELD:X},-(%sp)
+    move.b 0x{OPT_PAGE:X},%d4
+    and.w #1,%d4
+    lea pages,%a2
+    move.b (%a2,%d4.w),%d3             | d3 = the page's last line
+    lsl.w #3,%d4
+    lea 2(%a2,%d4.w),%a2               | a2 = the page's kinds (8 bytes from pages+2+8*page)
+    move.b 0x{m.P1_NEW:X},%d1
+    or.b 0x{m.P2_NEW:X},%d1
+    tst.b 0x{m.SELECT:X}
+    beq.w 2f
+    bset #4,%d1                        | (Start = A)
+2:  move.b %d1,%d0
+    and.b #3,%d0
+    beq.w 4f
+    clr.w 0x{m.IDLE:X}
+    and.b #0xFC,0x{m.P1_NEW:X}         | Up / Down: here, not the old code's
+    and.b #0xFC,0x{m.P2_NEW:X}
+    btst #0,%d1
+    beq.w 3f
+    subq.b #1,0x{OPT_CURSOR:X}         | Up (round to the last line)
+    bpl.w 5f
+    move.b %d3,0x{OPT_CURSOR:X}
+    bra.w 5f
+3:  addq.b #1,0x{OPT_CURSOR:X}         | Down (round to the first)
+    cmp.b 0x{OPT_CURSOR:X},%d3
+    bhs.w 5f
+    clr.b 0x{OPT_CURSOR:X}
+5:  movem.l %d0-%d1/%a0,-(%sp)
+    move.b #0x{m.SOUND_MOVE:X},0x{m.SOUND_COMMAND:X}
+    jsr 0x{m.QUEUE_SOUND:X}
+    movem.l (%sp)+,%d0-%d1/%a0
+4:  cmp.b 0x{OPT_CURSOR:X},%d3         | (a page with fewer lines: on its last)
+    bhs.w 6f
+    move.b %d3,0x{OPT_CURSOR:X}
+6:  moveq #0,%d0
+    move.b 0x{OPT_CURSOR:X},%d0
+    move.b (%a2,%d0.w),%d0             | d0 = the line's kind
+    lea oldline,%a0
+    move.b (%a0,%d0.w),0x{m.CURSOR:X}  | the old code's arrow on the line it stands for
+    cmp.b #{LSEL},%d0
+    beq.w 7f
+    cmp.b #{BACK2},%d0
+    beq.w 8f
+    tst.b 0x{OPT_PAGE:X}               | LEVEL SELECT's page: B = its BACK
+    beq.w 10f
+    btst #5,%d1
+    beq.w 10f
+    and.b #0xDF,0x{m.P1_NEW:X}
+    and.b #0xDF,0x{m.P2_NEW:X}
+    bra.w 11f
+8:  btst #4,%d1                        | its BACK: to OPTIONS, on LEVEL SELECT
+    beq.w 12f
+11: clr.b 0x{OPT_PAGE:X}
+    clr.b 0x{OPT_CURSOR:X}
+    bra.w 13f
+7:  btst #4,%d1                        | LEVEL SELECT: its page
+    beq.w 12f
+    move.b #1,0x{OPT_PAGE:X}
+    clr.b 0x{OPT_CURSOR:X}
+13: clr.w 0x{m.IDLE:X}
+    clr.b 0x{m.SELECT:X}
+    and.b #0xCF,0x{m.P1_NEW:X}         | (the old code sees neither A nor B)
+    and.b #0xCF,0x{m.P2_NEW:X}
+    movem.l %d0-%d1/%a0,-(%sp)
+    move.b #0x{m.SOUND_MOVE:X},0x{m.SOUND_COMMAND:X}
+    jsr 0x{m.QUEUE_SOUND:X}
+    movem.l (%sp)+,%d0-%d1/%a0
+    move.b #5,0x{m.CURSOR:X}
+    bra.w 10f
+12: and.b #0xEF,0x{m.P1_NEW:X}         | (on these two the old code's BACK must not see A)
+    and.b #0xEF,0x{m.P2_NEW:X}
+    clr.b 0x{m.SELECT:X}
+10: move.b #1,0x{OPT_QUIET:X}
+    jsr 0x{old:X}
+    clr.b 0x{OPT_QUIET:X}
+    move.w (%sp)+,0x{m.P2_HELD:X}
+    move.w (%sp)+,0x{m.P1_HELD:X}
+    cmp.b #3,0x{m.MENU:X}              | the SOUND TEST: back to this page after
+    beq.w 90f
+    cmp.b #2,0x{m.MENU:X}
+    beq.w 20f
+    clr.b 0x{OPT_PAGE:X}               | OPTIONS left (BACK, a start, idle): OPTIONS' first line next time
+    clr.b 0x{OPT_CURSOR:X}
+    bra.w 90f
+20: move.b 0x{OPT_PAGE:X},%d4          | draw the page (fresh: it may have just changed)
+    and.w #1,%d4
+    lea heads,%a1
+    move.w %d4,%d0
+    mulu #{2 * (W + 1)},%d0
+    add.w %d0,%a1
+    move.w #0x{head_at:X},%d0
+    moveq #-1,%d1
+    bsr.w line
+    lea pages,%a2
+    move.b (%a2,%d4.w),%d3
+    lsl.w #3,%d4
+    lea 2(%a2,%d4.w),%a2
+    moveq #0,%d2                       | d2 = the line
+21: cmp.b %d3,%d2
+    bhi.w 22f
+    moveq #0,%d0
+    move.b (%a2,%d2.w),%d0
+    bsr.w build                        | a1 = the line's words
+    move.w %d2,%d0
+    mulu #{GAP},%d0
+    add.w #0x{at(ROW0, COL):X},%d0
+    move.w %d2,%d1
+    bsr.w line
+    addq.w #1,%d2
+    bra.w 21b
+22: cmp.w #5,%d2                       | the rows after: blank
+    bhi.w 90f
+    lea blanks,%a1
+    move.w %d2,%d0
+    mulu #{GAP},%d0
+    add.w #0x{at(ROW0, COL):X},%d0
+    moveq #99,%d1                      | (no arrow)
+    bsr.w line
+    addq.w #1,%d2
+    bra.w 22b
+90: movem.l (%sp)+,%d0-%d4/%a0-%a2
+    rts
+
+| line: d0 = the arrow's VRAM address, a1 = the words after it ({W + 1} for d1 = -1: the heading), d1 = its line
+line:
+    lea 0x3C0000,%a0
+    move.w #32,4(%a0)
+    move.w %d0,(%a0)
+    tst.w %d1
+    bmi.w 3f
+    move.w #0x{m.ARROW:X},%d0
+    cmp.b 0x{OPT_CURSOR:X},%d1
+    beq.w 1f
+    move.w #0x{m.BLANK:X},%d0
+1:  move.w %d0,2(%a0)
+    moveq #{W - 1},%d0
+2:  move.w (%a1)+,2(%a0)
+    dbf %d0,2b
+    rts
+3:  moveq #{W},%d0
+    bra.w 2b
+
+| build: d0 = a line's kind -> a1 = its words
+build:
+    add.w %d0,%d0
+    move.w buildjump(%pc,%d0.w),%d0
+    jmp buildjump(%pc,%d0.w)
+buildjump:
+    .word b_lsel-buildjump, b_diff-buildjump, b_sound-buildjump, b_back-buildjump
+    .word b_game-buildjump, b_level-buildjump, b_test-buildjump, b_back-buildjump
+b_lsel:  lea t_lsel,%a1
+    rts
+b_sound: lea t_sound,%a1
+    rts
+b_back:  lea t_back,%a1
+    rts
+b_game:  lea t_game0,%a1
+    tst.b 0x{GAME_PLUS:X}
+    beq.w 1f
+    lea t_game1,%a1
+1:  rts
+b_test:  moveq #0,%d0
+    move.b 0x{m.TEST:X},%d0
+    and.w #3,%d0
+    mulu #{2 * W},%d0
+    lea tests,%a1
+    add.w %d0,%a1
+    rts
+b_diff:  lea t_diff,%a1                | "DIFFICULTY n"
+    bsr.w copy
+    lea 0x{OPT_LINE + 22:X},%a0
+    moveq #0,%d1
+    move.b 0x10FD8C,%d1                 | (the difficulty, 0-7: patch 080's)
+    and.w #7,%d1
+    addq.w #1,%d1
+    bsr.w number
+    lea 0x{OPT_LINE:X},%a1
+    rts
+b_level: lea t_level,%a1               | "LEVEL s-f BOY|GIRL"
+    bsr.w copy
+    lea 0x{OPT_LINE + 12:X},%a0
+    moveq #0,%d0
+    move.b 0x{m.LEVEL:X},%d0
+    divu #10,%d0
+    move.w %d0,%d1
+    addq.w #1,%d1
+    bsr.w number
+    move.w #0x{sm["-"]:X},(%a0)+
+    swap %d0
+    move.w %d0,%d1
+    addq.w #1,%d1
+    bsr.w number
+    lea t_boy,%a1
+    cmp.b #60,0x{m.LEVEL:X}
+    blo.w 1f
+    lea t_girl,%a1
+1:  move.w (%a1)+,%d1
+    beq.w 2f
+    move.w %d1,(%a0)+
+    bra.w 1b
+2:  lea 0x{OPT_LINE:X},%a1
+    rts
+copy:                                  | a1 -> OPT_LINE
+    lea 0x{OPT_LINE:X},%a0
+    moveq #{W - 1},%d1
+1:  move.w (%a1)+,(%a0)+
+    dbf %d1,1b
+    rts
+number:                                | d1 = 1-12 -> its digits at (a0)+
+    cmp.w #10,%d1
+    blo.w 1f
+    move.w #0x{sm["1"]:X},(%a0)+
+    sub.w #10,%d1
+1:  add.w #0x{sm["0"]:X},%d1
+    move.w %d1,(%a0)+
+    rts
+    .even
+oldline: .byte {", ".join(map(str, old_line))}
+pages:   .byte {len(pages[0]) - 1}, {len(pages[1]) - 1}
+    .byte {", ".join(map(str, (pages[0] + [0] * 8)[:8]))}
+    .byte {", ".join(map(str, (pages[1] + [0] * 8)[:8]))}
+    .even
+heads:   .word {", ".join("0x%04X" % sm[c] for c in "   OPTIONS".ljust(W + 1))}
+    .word {", ".join("0x%04X" % sm[c] for c in " LEVEL SELECT".ljust(W + 1))}
+blanks:  .word {words("")}
+t_lsel:  .word {words("LEVEL SELECT")}
+t_sound: .word {words("SOUND TEST")}
+t_back:  .word {words("BACK")}
+t_game0: .word {words("GAME ORIGINAL")}
+t_game1: .word {words("GAME 1P PLUS")}
+t_diff:  .word {words("DIFFICULTY")}
+t_level: .word {words("LEVEL")}
+t_boy:   .word {", ".join("0x%04X" % sm[c] for c in " BOY")}, 0
+t_girl:  .word {", ".join("0x%04X" % sm[c] for c in " GIRL")}, 0
+tests:   .word {tests}
+""", why="OPTIONS split: OPTIONS and LEVEL SELECT pages, in front of the old OPTIONS code")
+    rom.write(first, bytes.fromhex("4EF9") + code.to_bytes(4, "big"), expect=bytes.fromhex("4EF9") + old.to_bytes(4, "big"),
+              why="title menu: OPTIONS through the split pages (AES)")
+
+
+
+OPT_CLEARED = 0x10CDE5          # spare RAM: pieces of the second colour bank cleared while OPTIONS was up (0-16)
+OPT_LS = 0x10CDE6               # spare RAM: 1 from a level-select start's how-to-play until the cut's black ends
+OPT_WAIT = 0x10CDE7             # spare RAM: frames the stage's map has been up meanwhile
+
+
+def level_select_start_black_sooner(rom):
+    """The user (2026-12-05, recording the new OPTIONS' clip): a LEVEL / TEST start from the level select with GAME
+    1P PLUS showed the how-to-play ~17 frames first. Such a start skips the how-to-play, but this patch's
+    how-to-play cut first clears the second colour bank (16 frames, a piece a frame, in the vblank) before it can
+    go black. Now that bank is cleared while OPTIONS (or the SOUND TEST) is up, a piece a frame in the vblank, and
+    a level-select start tells the cut it's done already - the cut goes black at once. Its black then waited for
+    the character select (2 s, its limit: a level-select start has none); now it ends once the stage's map is up.
+    (A game on the screen: the bank may have been used - cleared again next time OPTIONS is up.)"""
+    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    TEXT_PALETTE = 7                   # the how-to-play's text colours (its first frame's text showed)
+    MAP_SUB, MAP_WAIT = 6, 3           # the black ends MAP_WAIT frames into P1 sub-mode 6 (the stage's map)
+    menu, level_start, user_mode, top_mode, system = 0x10C002, 0x10C00C, 0x10FDAF, 0x100546, 0x10FD82
+    vblank = 0x1308
+    assert rom.u16(vblank) == 0x4EB9
+    prev = rom.u32(vblank + 2)
+    code = rom.place_code(f"""
+    tst.b 0x{system:X}
+    bne.w 9f
+    movem.l %d0-%d2/%a0,-(%sp)
+    cmp.b #2,0x{menu:X}
+    beq.w 1f
+    cmp.b #3,0x{menu:X}
+    beq.w 1f
+    cmp.b #2,0x{user_mode:X}           | a game
+    bne.w 8f
+    cmp.b #1,0x{top_mode:X}
+    bhi.w 5f                           | (past the how-to-play: the bank may get used)
+    tst.b 0x{level_start:X}
+    beq.w 8f
+    lea 0x{0x400002 + TEXT_PALETTE * 32:X},%a0     | a level-select start: the how-to-play's text colours black
+    moveq #14,%d2                      | (its first frame's text showed - the cut puts them back after its black)
+3:  clr.w (%a0)+
+    dbf %d2,3b
+    cmp.b #1,0x{top_mode:X}
+    bne.w 8f
+    move.b #1,0x{OPT_LS:X}
+    clr.b 0x{OPT_WAIT:X}
+    move.b 0x{OPT_CLEARED:X},%d0
+    cmp.b 0x{HTP_CLEARED:X},%d0
+    bls.w 8f
+    move.b %d0,0x{HTP_CLEARED:X}
+    cmp.b #16,%d0                      | all of it: black now (the CPU's colours go there too, as in the cut's black)
+    bne.w 8f
+    move.b %d0,0x3A000F
+    bra.w 8f
+5:  clr.b 0x{OPT_CLEARED:X}
+    tst.b 0x{OPT_LS:X}                 | a level-select start: the cut's black ends once the stage's map is up
+    beq.w 8f
+    cmp.b #2,0x{HTP_STATE:X}
+    beq.w 6f
+    clr.b 0x{OPT_LS:X}
+    bra.w 8f
+6:  cmp.b #{MAP_SUB},0x{P1_SUB:X}
+    blo.w 8f
+    addq.b #1,0x{OPT_WAIT:X}
+    cmp.b #{MAP_WAIT},0x{OPT_WAIT:X}
+    blo.w 8f
+    move.b #119,0x{HTP_HOLD:X}         | (the cut's limit next frame: its colours back, bank 0)
+    clr.b 0x{OPT_LS:X}
+    bra.w 8f
+1:  moveq #0,%d0                       | OPTIONS: the next piece
+    move.b 0x{OPT_CLEARED:X},%d0
+    cmp.b #16,%d0
+    bhs.w 8f
+    move.b %d0,0x3A000F                | (bank 1)
+    lsl.w #8,%d0
+    add.w %d0,%d0
+    lea 0x400000,%a0
+    add.w %d0,%a0
+    moveq #0,%d1
+    moveq #15,%d2
+2:  move.l %d1,(%a0)+
+    move.l %d1,(%a0)+
+    move.l %d1,(%a0)+
+    move.l %d1,(%a0)+
+    move.l %d1,(%a0)+
+    move.l %d1,(%a0)+
+    move.l %d1,(%a0)+
+    move.l %d1,(%a0)+
+    dbf %d2,2b
+    move.b %d0,0x3A001F                | (bank 0)
+    addq.b #1,0x{OPT_CLEARED:X}
+8:  movem.l (%sp)+,%d0-%d2/%a0
+9:  jmp 0x{prev:X}
+""", why="OPTIONS: the second colour bank cleared ahead (the how-to-play cut on a level-select start)")
+    rom.write(vblank, jsr(code), expect=jsr(prev), why="the vblank: the second colour bank cleared during OPTIONS")
