@@ -17,3 +17,5 @@ local.cfg
 dist/
 art/title_sky_preview.png
 art/title_sky_try*.png
+# Notes and drafts - kept local, never committed (the user, 2026-12-06)
+docs/
