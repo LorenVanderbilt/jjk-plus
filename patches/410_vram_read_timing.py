@@ -1,5 +1,6 @@
 NAME = "vram-read-timing"
-DESCRIPTION = "Home console (AES): the patches' VRAM reads wait as the real console needs (no stale reads on real hardware)"
+DESCRIPTION = "the patches' VRAM reads wait as the real console needs (no stale reads on real hardware)"
+from patchlib import jsr
 
 # The LSPC returns valid VRAM data only 16 CPU cycles or more after the address is set (the NeoGeo Dev Wiki's VRAM
 # page); MAME and FBNeo don't enforce it. Blue's Journey Plus read 8 cycles after and got random missing / misplaced
@@ -8,7 +9,7 @@ DESCRIPTION = "Home console (AES): the patches' VRAM reads wait as the real cons
 # already wait (two nops). Here each too-fast read is sent to a copy of it with the two nops: "set the address ;
 # read" becomes a jsr (same size, nops after). The two loops that read many times are replaced as whole loops, so
 # they don't pay a jsr each time round. (The clr.w writes to VRAMRW read too, but throw the value away - harmless.)
-# Patches' code only runs on the AES: the MVS game is untouched.
+# (Patches' code ran only on the AES until patch 590 put it on the MVS too.)
 NOP, RTS = "4E71", "4E75"
 
 # "set the address ; read" pairs: the bytes, how many to expect, what they are
@@ -42,7 +43,6 @@ def find_all(rom, pattern, count, what):
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     words = lambda b: "    .word " + ",".join("0x%02X%02X" % (b[i], b[i + 1]) for i in range(0, len(b), 2)) + "\n"
 
     for hexed, count, what in PAIRS:

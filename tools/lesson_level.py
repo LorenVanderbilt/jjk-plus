@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The 1 PLAYER PLUS how-to-play's lesson level (patches/580_plus_how_to_play.py): the user paints the well.
+"""The 1 PLAYER PLUS how-to-play's lesson level (patches/580_plus_how_to_play.py): the well, painted.
 
     python3 tools/lesson_level.py export SNAP_EMPTY SNAP_KEY
         writes art/how_to_play/well_template.png (the empty well as the how-to-play shows it, and a key of the blocks

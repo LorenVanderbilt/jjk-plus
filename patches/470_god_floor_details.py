@@ -1,7 +1,7 @@
 NAME = "god-floor-details"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the user's painting inside the gods' pictures (not only their edges)"
+DESCRIPTION = "1 PLAYER PLUS - the painted insides of the gods' pictures (not only their edges)"
 
-# The user (2026-11-21): a crack painted on Uranus's second pillar didn't show, nor the inner few pixels of the edge
+# A crack painted on Uranus's second pillar didn't show, nor the inner few pixels of the edge
 # bricks repainted on Jupiter (and copied to every god). Patch 430 swaps only each layer's edge columns (sprites 0 and
 # 7 of the chain, and the 4 px beyond); inside them the game's own tiles stay. Here the inside columns (1-6) get the
 # same treatment: each 16 px square of art/god_floors/<god>_<scene|test>_<back|front>.png that differs from the game's
@@ -31,10 +31,11 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from png_tiles import neo_to_rgb, read_rgba  # noqa: E402
+from patchlib import jsr
 
 
 def painted(rom):
-    """{god: {sprite: [(row or ANY_ROW, tile, attr, new pixels)]}} - the squares inside the edges the user painted."""
+    """{god: {sprite: [(row or ANY_ROW, tile, attr, new pixels)]}} - the squares painted inside the edges."""
     found = {}
     folder = os.path.join(ROOT, ART)
     for layout in sorted(n for n in os.listdir(folder) if n.endswith("_layout.json")):
@@ -85,7 +86,6 @@ def painted(rom):
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     found = painted(rom)
     # per god: its columns - the column's first SCB1 word, how many entries - 1, then each entry's 5 words: the row
     # (ANY_ROW: any), the game's tile and attributes, the new tile and attributes (the same palette and flips)
@@ -205,5 +205,5 @@ def apply(rom):
 9:  rts
     .even
 gods: .long {", ".join(gods)}
-""" + src, why="god floors (1P Plus): the user's painting inside the pictures' edges")
+""" + src, why="god floors (1P Plus): the painting inside the pictures' edges")
     rom.write(FRAME_WORK, jsr(work), expect=jsr(prev), why="the frame's game work: god floors' inside squares (1P Plus)")

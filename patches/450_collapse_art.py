@@ -1,16 +1,16 @@
 NAME = "collapse-art"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the brick wall's collapse from the user's pictures (wider, smoother)"
+DESCRIPTION = "1 PLAYER PLUS - the brick wall's collapse redrawn (wider, smoother)"
 
-# The user (2026-11-21): the brick wall that collapses before each floor is the original's width (its blocks peek out
-# at the bigger well's sides), and choppy - their pick: they redraw it, wider, with in-betweens. From art/collapse/
+# The brick wall that collapses before each floor was the original's width (its blocks peeked out at the bigger
+# well's sides), and choppy: here it's redrawn, wider, with in-betweens. From art/collapse/
 # (tools/export_collapse.py writes the originals), when it's there:
 #  * collapse_01.png - the standing wall; every other picture (in name order) - the collapse, 192 x 224 each.
 # The game draws its pictures 2 (the wall) and 3-11 (the collapse, a new one every 8 frames - one held 16) into the
 # collapse's sprites (0x8EBA, every frame while it's up - from the main loop, the vblank done), patch 210 moving
-# them to DEBRIS. In 1 PLAYER PLUS that call draws the user's instead: the wall for picture 2 (the collapse's clock
+# them to DEBRIS. In 1 PLAYER PLUS that call draws the new one instead: the wall for picture 2 (the collapse's clock
 # reset), and for 3-11 the collapse picture due by the clock (one more each call) - all of them spread evenly over
 # WINDOW frames. Squares the same as an original tile keep it; the rest are new tiles.
-# And the fade before it (the user, 2026-11-21): the tower map fades out (P1 sub-mode 7) and the wall fades in (8)
+# And the fade before it: the tower map fades out (P1 sub-mode 7) and the wall fades in (8)
 # under the fix layer's dither tiles over columns 12-26 (x 96-215) - the original's well, all of it, but not the
 # bigger well's outer 4 px each side and its last 8 (x 92-95, 216-227). As patch 430 does in a god's scene: column 27
 # copies 26 while it shows a fade tile, and columns 11 and 28 get 430's half copies (drawn only on their inner half).
@@ -32,20 +32,16 @@ OLD_DEBRIS, DEBRIS = 0x141, 0x166   # the collapse's sprites: the game's, patch 
 CLOCK = 0x10C08E                # spare RAM (word): calls since the collapse's first picture
 BLANK = (0x00FF, 0x0000)        # the original's see-through square
 
-import importlib.util
 import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from png_tiles import read_indices  # noqa: E402
+from patchlib import jmp, jsr, load_patch
 
-spec = importlib.util.spec_from_file_location("p130", os.path.join(ROOT, "patches", "130_big_blocks_prototype.py"))
-p130 = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(p130)
-spec = importlib.util.spec_from_file_location("p170", os.path.join(ROOT, "patches", "170_hud.py"))
-p170 = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(p170)
+p130 = load_patch("130_big_blocks.py")
+p170 = load_patch("170_hud.py")
 palette = lambda: p130.wall_palette(0)  # palette 0x60 (set at power-on)
 
 
@@ -86,7 +82,6 @@ def fade_halves(rom):
 
 
 def fade_cover(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     halfl, halfr = (", ".join("0x%04X" % v for v in h) for h in fade_halves(rom))
     assert rom.u16(FRAME_WORK) == 0x4EB9
     prev = rom.u32(FRAME_WORK + 2)
@@ -153,7 +148,6 @@ halfr: .word {halfr}
 
 
 def apply(rom):
-    jmp = lambda a: bytes.fromhex("4EF9") + a.to_bytes(4, "big")
     fade_cover(rom)
     folder = os.path.join(ROOT, ART)
     names = sorted(n for n in os.listdir(folder) if n.startswith("collapse_") and n.endswith(".png")) \
@@ -183,7 +177,7 @@ def apply(rom):
                 elif k in known:
                     words += known[k]
                 else:
-                    t = rom.add_sprite_tile(sq, why="the collapse: the user's art (%s)" % name, share=True)
+                    t = rom.add_sprite_tile(sq, why="the collapse: new art (%s)" % name, share=True)
                     known[k] = (t & 0xFFFF, 0x6000 | (t >> 16) << 4)
                     words += known[k]
         tables.append(", ".join("0x%04X" % w for w in words))
@@ -223,5 +217,5 @@ def apply(rom):
     .even
 pictures: .long {", ".join("p%d" % i for i in range(len(names)))}
 """ + "".join("p%d: .word %s\n" % (i, t) for i, t in enumerate(tables)),
-        why="the collapse (1P Plus): the user's pictures, spread over its time")
-    rom.write(PICTURE, jmp(hook), expect=jmp(old), why="pictures: the collapse from the user's art (1P Plus)")
+        why="the collapse (1P Plus): the new pictures, spread over its time")
+    rom.write(PICTURE, jmp(hook), expect=jmp(old), why="pictures: the collapse from the new art (1P Plus)")

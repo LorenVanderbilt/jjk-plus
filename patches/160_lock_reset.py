@@ -1,5 +1,6 @@
 NAME = "lock-reset"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - moving or rotating a landed piece restarts its lock delay"
+DESCRIPTION = "1 PLAYER PLUS - moving or rotating a landed piece restarts its lock delay"
+from patchlib import jsr
 
 # When a piece touches down the game gives LOCK_FRAMES (30) frames before it locks (+0x71, counted down at 0x2F7E);
 # moves and rotations on the ground didn't add time. In 1 PLAYER PLUS each move or rotation of a landed piece now
@@ -21,7 +22,6 @@ RESETS = 0x10C047               # spare RAM: restarts this piece has had
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     grounded = rom.place_code(
         f"    tst.b 0x{PLUS:X}\n"
         "    beq.w 9f\n"

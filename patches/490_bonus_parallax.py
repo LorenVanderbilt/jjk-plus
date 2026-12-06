@@ -1,12 +1,14 @@
 NAME = "bonus-parallax"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the tower behind the CLEAR BONUS window drifts down as the ship rises"
+DESCRIPTION = "1 PLAYER PLUS - the tower behind the CLEAR BONUS window drifts down as the ship rises"
 
-# The user (2026-11-22): a parallax touch - while the big airship / balloon rises through the CLEAR BONUS window,
+from patchlib import jsr
+
+# A parallax touch - while the big airship / balloon rises through the CLEAR BONUS window,
 # the tower behind it (patch 300's, picture 89 on sprites 0x01E-0x021 / 0x02E-0x02F) moves down too, more slowly,
 # as if we were rising with it. The ship (the window's box, sprites 0x032 on) rises 1 px a frame from y START_Y for
 # the whole count (P1 sub-mode 15); while the window is open the tower moves 1 px each EVERY px the ship rises - an even
-# rhythm (the user saw a ratio's uneven 3-3-4 steps as jerky).
-# Sooner and longer (the user, 2026-11-22): the game keeps the window shut (still) until ~17 frames after the curtain
+# rhythm (a ratio's uneven 3-3-4 steps looked jerky).
+# Sooner and longer: the game keeps the window shut (still) until ~17 frames after the curtain
 # has stopped, and shuts it ~8 frames before the count ends; here it opens as soon as the tower is up (the ship still
 # below the window) and shuts at SHUT_Y, the tower moving from the ship's first frame (START_Y). Done by setting the
 # game's own (hidden) stone frame's window square, which patch 140's curtain follows, every frame of the count.
@@ -17,8 +19,8 @@ DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the tower behind the CLEAR BO
 EVERY = 3                       # ship px for each tower px (2: faster, 4: slower; the tower can come down 96 px)
 START_Y = 223                   # the ship's box (screen y of its top) on its first frame (measured: it rises 1 px a
                                 # frame to 23, the count's last frame; the game opens the window at 208, shuts it at 31)
-SHUT_Y = 24                     # here the window shuts at this ship y, the count's last frame but one (the user: "a
-                                # little longer" - the game's own shut left it still for ~8 frames); the tower stops
+SHUT_Y = 24                     # here the window shuts at this ship y, the count's last frame but one (a little
+                                # longer than the game's own: its shut left it still for ~8 frames); the tower stops
                                 # there, so it's where the shut window's squares show it. The next floor is put in
                                 # place after the count (sub-mode 8), behind the shut window.
 STONE_WINDOW = (0x12D + 3) * 64 + 2 * 23   # patch 140's: the stone chain's window square it follows
@@ -41,7 +43,6 @@ SHUT_PALETTE, BLACK_73 = 0x73, 14   # patch 140's shut squares: palette 0x73, it
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     final = (START_Y - SHUT_Y) // EVERY
     pic = rom.u32(PICTURES + 4 * TOWER)
     cols, rows = rom.u16(pic) + 1, rom.u16(pic + 2) + 1

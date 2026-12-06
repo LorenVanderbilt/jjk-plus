@@ -1,9 +1,9 @@
 NAME = "god-floor-edges"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the gods' scenes and tests fill the middle (the user's wider art)"
+DESCRIPTION = "1 PLAYER PLUS - the gods' scenes and tests fill the middle (wider art)"
 
-# The user (2026-11-18): in 1 PLAYER PLUS the gods' scenes and tests (P1 sub-mode 16) show the original's 128 px
+# In 1 PLAYER PLUS the gods' scenes and tests (P1 sub-mode 16) show the original's 128 px
 # picture - 112 px of art with an 8 px dark blue strip in its edge tiles - in the 136 px between the panels (x 92-227),
-# leaving dark gaps at the sides. Instead of walls, the user paints the pictures 12 px wider on each side
+# leaving dark gaps at the sides. Instead of walls, the pictures are painted 12 px wider on each side
 # (art/god_floors/*.png - tools: the layer pictures 136 x 224, see art/god_floors/README). First: the god of Mars.
 # The pictures are two chains of 8 sprites (16 px tiles, 32 rows, scrolling): the back (0x002-0x009) and the front
 # (0x012-0x019). Their edge columns' tiles (in each row, whichever the game has put there) are swapped for copies with
@@ -11,8 +11,9 @@ DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the gods' scenes and tests fi
 # edge (x 80 / 224, only 4 px of it drawn), following the chain's height and scroll. Each kind of edge tile gets one
 # strip (the game repeats its tiles), taken from the row where the most is painted; a tile with nothing painted stays
 # as it was. An empty (see-through) edge tile is everywhere a layer has nothing, so its strips go by row, in the colours
-# of the tile beside it (the user's fourth pillar on the left sits on one). The swap runs in the main loop (interrupts off around each VRAM access), the columns are placed through
-# the sprite set-up list; both only in sub-mode 16 of a 1 PLAYER PLUS game.
+# of the tile beside it (the fourth pillar on the left sits on one). The swap runs in the main loop (interrupts off
+# around each VRAM access), the columns are placed through the sprite set-up list; both only in sub-mode 16 of a 1
+# PLAYER PLUS game.
 ART = "art/god_floors"
 # Every <god>_layout.json there, and the pictures it names (tools/export_god_floors.py writes them).
 MARGIN_SPRITE = 0x022           # 4 sprites: the back's left / right, the front's left / right - P2's blocks' chain
@@ -37,11 +38,12 @@ COVER = 0x10C06F                # spare RAM: 1 while the game's fade-in cover is
 FADE_COLUMN = 26
 FADE_TILES = (0x400, 0x407)
 HALF_LEFT, HALF_RIGHT = 11, 28
-# The side panels: the new HUD (the user, 2026-11-19), as round GAME OVER's scene (patch 290): through sub-mode 16
+# The side panels: the new HUD, as round GAME OVER's scene (patch 290): through sub-mode 16
 # patch 290's copy of the sub-mode for patch 130's frame says 12 (a floor), so the frame and patch 170's HUD (which
 # goes with it) stay up; the well's own checks still see 16 (NEXT / HOLD empty); the small next pieces are put away.
 # The frame's stone columns, band and ledge would cover the wider pictures: hidden (its set-up list entry made 0 tall,
-# after the other patches have added theirs) once the fade is black - until then the frame is the bonus screen's, which is full width (HOLD_FRAMES at most).
+# after the other patches have added theirs) once the fade is black - until then the frame is the bonus screen's, which
+# is full width (HOLD_FRAMES at most).
 SUB_FRAME = 0x10C05F            # patch 290's copy of the sub-mode, for patch 130's frame
 READY = 0x10C051                # patch 250's: the small next pieces shown (0: put away)
 FRAME_SPRITE = 0x159            # patch 130's frame (9 sprites, a chain)
@@ -54,7 +56,7 @@ CURTAIN_WRITE = "38BC8359" "39400002" "38BC585C"   # 140: move.w #<0x159's SCB3>
 SCORE_PANEL = 0x13D             # its set-up list entry starts 0x13C
 SCORE_PANEL_Y = 0x10C048        # patch 170's: its SCB3 as the game last set it
 HOLD = 0x10C070                 # spare RAM: frames left until the frame is hidden
-# Speed (the user, 2026-11-19: slowdown in the god scenes once every god's table was in): each edge row's tile as
+# Speed (there was slowdown in the god scenes once every god's table was in): each edge row's tile as
 # last seen is kept, and only a row whose tile has changed is looked up and written - most frames, none.
 CACHE = 0x10C600                # spare RAM: 4 columns x 32 rows of tile words (0xFFFF: unknown)
 CACHE_OK = 0x10C071             # spare RAM: 1 while CACHE is good (cleared outside sub-mode 16)
@@ -71,10 +73,11 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 from png_tiles import neo_to_rgb, read_rgba  # noqa: E402
+from patchlib import jsr
 
 
 def strips(rom):
-    """{(chain, side): {(row, tile): (edge pixels, margin pixels, painted, palette)}} from the user's pictures (side 0
+    """{(chain, side): {(row, tile): (edge pixels, margin pixels, painted, palette)}} from the painted pictures (side 0
     left, 1 right; row None = any row). An empty (see-through) edge tile is used in many rows for different things -
     its strip is taken row by row, in the colours of the tile beside it; any other tile has one strip, any row."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -116,7 +119,6 @@ def strips(rom):
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     found = strips(rom)
 
     # the tables: per column, entries of 7 words - the row (0xFFFF: any), the tile, the new tile and its attributes

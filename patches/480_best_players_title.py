@@ -1,7 +1,9 @@
 NAME = "best-players-title"
-DESCRIPTION = "Home console (AES): the high score screen's BEST PLAYERS title with a tighter gap between the words"
+DESCRIPTION = "the high score screen's BEST PLAYERS title with a tighter gap between the words"
 
-# The user (2026-11-22, mock-up "B"): the gap between BEST and PLAYERS (22 px, the letters 1-2 px apart) closes to
+from patchlib import jmp
+
+# The gap between BEST and PLAYERS (22 px, the letters 1-2 px apart) closes to
 # 12 px; the title keeps its centre. The title is part of the frame's picture (103: 20 x 14 tiles, the high score
 # screen), its top two tile rows. On the AES the picture routine draws a copy of it instead, with the two words
 # moved and the changed squares as new tiles (the original tiles stay - the arcade's screen is unchanged).
@@ -14,11 +16,10 @@ NAVY = 15                       # palette 0xB9's background colour, painted in t
 PICTURES = 0x1BB0A              # the picture table (long pointers): columns - 1, rows - 1, then (tile, attr) a column
 PICTURE = 0x8EBA                # jmp <an earlier patch's> (d0 = the picture, d1 = its first sprite's tiles in VRAM)
 DRAW = 0x8EC0                   # (a0 = a table: d0 the picture in it)
-SYSTEM_MODE = 0x10FD82          # BIOS: 0 on the AES
+SYSTEM_MODE = 0x10FD82          # BIOS: 0 on the AES (the patches' checks: 0 on both since patch 590)
 
 
 def apply(rom):
-    jmp = lambda a: bytes.fromhex("4EF9") + a.to_bytes(4, "big")
     pic = rom.u32(PICTURES + 4 * FRAME)
     cols, rows = rom.u16(pic) + 1, rom.u16(pic + 2) + 1
     assert (cols, rows) == (20, 14), "picture %d: %d x %d" % (FRAME, cols, rows)

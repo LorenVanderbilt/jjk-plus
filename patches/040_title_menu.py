@@ -1,5 +1,5 @@
 NAME = "title-menu"
-DESCRIPTION = "Home console (AES): Start on the title opens a menu - ORIGINAL GAME, OPTIONS (level select)"
+DESCRIPTION = "Start on the title opens a menu: ORIGINAL GAME and OPTIONS (1 PLAYER PLUS added by patch 100)"
 
 # Where the menu goes: the fix-layer row of its first line (two lines) and the arrow's column (the text follows it).
 # Rows 24-25 sit between the logo's TM (row 23) and the copyright line (row 27); PRESS START was on row 25.
@@ -21,7 +21,7 @@ REPEAT_AFTER, REPEAT_EVERY = 20, 4
 # Sound when the arrow moves (0 = none) and when something is picked (0 = none).
 SOUND_MOVE, SOUND_PICK = 0xD7, 0
 
-# How it works (all AES only - the MVS checks the BIOS system mode 0x10FD82 and runs the original code):
+# How it works (AES only here - the BIOS system mode 0x10FD82 - and on the MVS too since patch 590):
 #  * Start presses reach the game through the BIOS calling PLAYER_START (0x10B2) from the vblank. In the attract
 #    loop that routine now refuses the start (as the game does when it doesn't want one) and only leaves a note:
 #    on the title (attract step 9) "open the menu" or, with the menu open, "Start = A"; elsewhere in the attract
@@ -53,7 +53,6 @@ START_FLAGS = 0x10FDB4
 TOP_MODE = 0x100546
 ATTRACT_STEP = 0x1006F0
 P1_PLAYING = 0x10090A
-P1_LEVEL = 0x100906
 P1_NEW, P1_HELD, P2_NEW, P2_HELD = 0x10FD97, 0x10FD96, 0x10FD9D, 0x10FD9C
 SOUND_COMMAND, QUEUE_SOUND = 0x10054C, 0x8BD2
 STORY_NEXT, STORY_DONE = 0x10C000, 0x10C001     # patch 030's flags
@@ -95,8 +94,6 @@ def apply(rom):
     title030 = rom.u32(TITLE_WAIT + 2)
     assert rom.u16(FIX_CLEAR_CALL) == 0x4EB9 and rom.u32(FIX_CLEAR_CALL + 2) != 0xC004C2, "patch 020 not found"
     fix_clear = rom.u32(FIX_CLEAR_CALL + 2)
-    row0 = 0x7000 + MENU_COLUMN * 32 + MENU_ROW
-    row1 = row0 + 1
 
     start = rom.place_code(
         "    tst.b 0x%X\n"

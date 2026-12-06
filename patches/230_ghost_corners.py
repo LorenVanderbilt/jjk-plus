@@ -1,19 +1,15 @@
 NAME = "ghost-corners"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the ghost piece's inside corners filled"
+DESCRIPTION = "1 PLAYER PLUS - the ghost piece's inside corners filled"
+from patchlib import load_patch
 
-# The user (2026-11-02): the L, T and S / Z ghosts looked a pixel short at a corner. Patch 190's outline draws each
+# The L, T and S / Z ghosts looked a pixel short at a corner. Patch 190's outline draws each
 # cell's open sides only, so where the outline turns inward (a cell with blocks of the piece beside it on two sides
 # but not between them, diagonally) the two edges only touch at a point - the corner pixel was missing. Its tiles
 # table (by type and rotation) is rewritten in place with tiles that also have those corner pixels.
 
 
 def apply(rom):
-    import importlib.util
-    import os
-    here = os.path.dirname(os.path.abspath(__file__))
-    spec = importlib.util.spec_from_file_location("ghost190", os.path.join(here, "190_ghost.py"))
-    g = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(g)
+    g = load_patch("190_ghost.py")
 
     def corner_tile(edges, corners):
         px = g.edge_tile(*edges)

@@ -1,5 +1,5 @@
 """Write art/well_walls/stage1.png ... stage6.png: the wall behind each stage's well in 1 PLAYER PLUS's 10 px layout
-(patches/130_big_blocks_prototype.py), as indexed PNGs in the stage's palette - the starting point for editing.
+(patches/130_big_blocks.py), as indexed PNGs in the stage's palette - the starting point for editing.
 Each is the well's opening, 120 x 200: the original picture (96 x 160) with its edge tiles repeated outwards, the
 way the game shows it until it's redrawn. Leaves existing files alone unless --force (they may hold your edits).
 Also writes ref_stageN_original.png beside them: the untouched 96 x 160 picture, for reference (not read back),
@@ -19,7 +19,7 @@ sys.path.insert(0, HERE)
 import hackbuild as h  # noqa: E402
 from png_tiles import read_indices, write_indexed, write_rgb  # noqa: E402
 
-spec = importlib.util.spec_from_file_location("big_blocks", os.path.join(ROOT, "patches", "130_big_blocks_prototype.py"))
+spec = importlib.util.spec_from_file_location("big_blocks", os.path.join(ROOT, "patches", "130_big_blocks.py"))
 bb = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bb)
 

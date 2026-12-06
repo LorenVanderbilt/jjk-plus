@@ -1,7 +1,9 @@
 NAME = "name-entry"
-DESCRIPTION = "Home console (AES): name entry - B goes back a letter, digits, each letter starts on the last one, an A / B hint"
+DESCRIPTION = "name entry - B goes back a letter, digits, each letter starts on the last one, an A / B hint"
 
-# The user (2026-11-22, from Claude's suggestions): the high-score name entry (P1 / P2 sub-mode 18 sets it up at
+from patchlib import jsr
+
+# The high-score name entry (P1 / P2 sub-mode 18 sets it up at
 # 0x233A, 19 runs it at 0x239C; the letter under the cursor +0x104, the slot +0x105, the name +0x100) gets:
 #  * B = back: the cursor goes back one slot with that slot's letter under it (the slot a space again until A); nothing
 #    in the first slot. (The original has no way to erase.)
@@ -10,13 +12,13 @@ DESCRIPTION = "Home console (AES): name entry - B goes back a letter, digits, ea
 #  * digits 0-9 in the Left / Right cycle, after Z: A-Z, 0-9, space, the 6 symbols, END (letter codes: 0-9 the digits,
 #    10-35 A-Z, 36 space, 37-42 symbols, 43 END). A 0 in a name shows as 0 in BEST PLAYERS now (patch 090 showed a 4th
 #    letter 0 as a space, for the built-in names - their 4th byte is a space (36) instead here);
-#  * a hint under the TIME: "A-ENTER" / "B-BACK" (the small font has no colon; the user: with the dash);
-#  * the whole group (NAME ENTRY, the name, TIME and its count, the hint) UP rows higher (the user: it sat low) - the
+#  * a hint under the TIME: "A-ENTER" / "B-BACK" (the small font has no colon, so a dash);
+#  * the whole group (NAME ENTRY, the name, TIME and its count, the hint) UP rows higher (it sat low) - the
 #    game's message 53 drawn moved, the cursor's spots (patch 090's table) and the count's place moved;
 #  * in 1 PLAYER PLUS, the name entry straight after the ending keeps the ending's layout (patch 500: no well frame,
 #    the HUD as in the gods' scenes) - patch 500's four "sub-mode 26" checks read VIEW instead of P1's sub-mode: 26
 #    through the ending and the name entry after it (sub-modes 18-24, to the title), else P1's sub-mode.
-# All AES only (0x10FD82 = 0); the MVS keeps the original's name entry. (Its time limit: patch 070.)
+# All AES only (0x10FD82 = 0), and the MVS since patch 590. (Its time limit: patch 070.)
 UP = 3                          # rows the name entry's text moves up (8 px each)
 HINT = ["A-ENTER", "B-BACK"]
 HINT_AT = (5, 27 - UP)          # (fix column, row) of the first line, in P1's original layout (1P Plus moves P1's text)
@@ -51,7 +53,6 @@ LETTER, SLOT, NAME_BUF, PRESSES = 260, 261, 256, 105   # player area offsets
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     set43 = bytes.fromhex("1D7C002B0104")
     assert [rom.u16(0x244A + 2 * i) for i in range(4)] == SPOTS[:4]
     nxt = [0] * 44

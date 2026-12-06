@@ -1,5 +1,5 @@
 NAME = "options-difficulty-sound"
-DESCRIPTION = "Home console (AES): OPTIONS gains DIFFICULTY (1-8) and a SOUND test"
+DESCRIPTION = "OPTIONS gains DIFFICULTY (1-8) and a SOUND test"
 
 # OPTIONS, now five lines:  LEVEL s-f BOY|GIRL   (A starts it - as before)
 #                           TEST <god> BOY|GIRL  (A starts it - as before)
@@ -39,10 +39,8 @@ SOUND_STOP = 0x20
 # The OPTIONS lines' rows: the first line's row and the rows between lines (the heading two gaps above).
 OPTIONS_ROW, OPTIONS_GAP = 12, 2
 
-import importlib.util, os
-_spec = importlib.util.spec_from_file_location("p040", os.path.join(os.path.dirname(__file__), "040_title_menu.py"))
-p040 = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(p040)
+from patchlib import load_patch
+p040 = load_patch("040_title_menu.py")
 
 HEX = "0123456789ABCDEF"
 

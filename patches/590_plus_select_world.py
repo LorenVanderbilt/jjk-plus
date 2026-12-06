@@ -1,15 +1,17 @@
 NAME = "plus-select-world"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the character select in the story's world: its sky and mountains drifting, its hills, the user's tall tower, a near meadow"
+DESCRIPTION = "1 PLAYER PLUS - the character select in the story's world: its sky, mountains and hills, a tall tower, a meadow"
 
-# The user (2026-11-30, from mock-ups): patch 510's character select set in the world of the story intro, close to the
+from patchlib import jsr, load_patch
+
+# Patch 510's character select set in the world of the story intro, close to the
 # ground - from the back:
 #  * the story's sky, clouds and snowy mountains (its back layer, picture 92: 28 x 8, palette 0x6E; 448 px wide, its
 #    first and last columns plain sky, so it wraps), drifting slowly left (DRIFT); below it the sky's haze colour;
-#  * the story's green hills (picture 93, the front layer: 32 x 14, palette 0x6F), raised to HILLS_Y (the user:
-#    "higher" - mock-up right), from its column HILLS_X (left of the little tower in it), still;
-#  * the user's taller tower (their ending redraw, art/tower_exterior/pieces/ending_lifting.png, palette 0xB5 as in
+#  * the story's green hills (picture 93, the front layer: 32 x 14, palette 0x6F), raised to HILLS_Y, from its column
+#    HILLS_X (left of the little tower in it), still;
+#  * the taller tower (the ending's redraw, art/tower_exterior/pieces/ending_lifting.png, palette 0xB5 as in
 #    patch 570) at full size where patch 510 stands its tower - its base on the grass, its top off the screen;
-#  * a near meadow (art/select/meadow.png, 320 x 48 - a placeholder of grass blades for the user to paint) along the
+#  * a near meadow (MEADOW_ART, 320 x 48 - a placeholder of grass blades, to be painted) along the
 #    bottom, over the tower's foot;
 #  * patch 510's ships and names on top, as before.
 # How: on our own sprites (0x080-0x0C3: never written while the select is up - a census over plus_select), placed
@@ -17,7 +19,7 @@ DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the character select in the s
 # them back itself after), and put away (0 tall) once it's over. The back layer's x each frame, its columns'
 # tiles again each time it has drifted 16 px.
 DRIFT = None                    # the back layer drifts 1 px every 2^DRIFT frames (2: 15 px a second) - None: it
-                                # stays still (the user, 2026-12-04), at BACK_AT
+                                # stays still, at BACK_AT
 BACK_AT = 50                     # (when still) how far along the back layer it shows, px (0-447)
 HILLS_X, HILLS_Y = 20, 44       # the hills: picture 93's x at the screen's left edge; its top's y
 HILLS_ROWS = 10                 # (to y 204: the meadow covers the rest)
@@ -27,11 +29,11 @@ TOWER_X, TOWER_TOP = 112, -34   # patch 510's tower picture's left edge (its art
                                 # y 224, on the grass at y 190 - as patch 510's)
 TOWER_ROWS = 14
 TOWER_PALETTE = 0xB5            # (patch 570's: art/ending/palettes.txt "tower")
-MEADOW_ART, MEADOW_Y = "art/select/meadow_blank_claude_plain.png", 176
+MEADOW_ART, MEADOW_Y = "art/select/meadow.png", 176
 MEADOW_PALETTES = [0xF5, 0xF6]   # (0xBB-0xFF never used by the game; 0xF0-0xF4 by patches)
 EDGE, EDGE_X, EDGE_PALETTE = 0x0D0, 312, 0xF7   # the screen's right 8 px black, as the left's (the fix layer's) and
                                                 # patch 510's were: one sprite of black
-# The headline (the user, 2026-12-04): their torn-paper banner with the words drawn on it, all as sprites - the
+# The headline: a torn-paper banner with the words drawn on it, all as sprites - the
 # words can go anywhere (to the pixel), any size. Change the numbers, then ./run.sh to see it.
 BANNER_ART = "art/select/panels/test_banner.png"   # (any size up to 208 x 64 px; its colours + the words' 15 at most)
 BANNER_X, BANNER_Y = None, 10    # the banner's top-left corner on the screen, in px (None: centred left to right)
@@ -50,19 +52,19 @@ BANNER_PALETTE = 0xC0           # (0xBB-0xEF never used)
 BANNER, BANNER_MAX_W, BANNER_MAX_H = 0x0D9, 208, 64   # one sprite per 16 px of its width (to 0x0E5 at most)
 HEADLINE_COLUMN, HEADLINE_ROW = 12, 3   # the old headline's place on the fix layer (kept blank)
 BLANK_FIX = 0x00FF              # (as patch 510 leaves its names' places)
-# The clouds (the user, 2026-12-02): the hills picture's loose single clouds (six, palette 0x75 - not the big bank at
+# The clouds: the hills picture's loose single clouds (six, palette 0x75 - not the big bank at
 # the little tower's top) taken out of the still hills and floating slowly left, behind the hills, the tower and the
 # ships - spread evenly round a loop wider than the screen, so only two or three show at a time.
 CLOUD_FRAMES = 3                # they move 1 px every this many frames (the mountains: every 4)
 CLOUD_LOOP = 768                # px round the loop (the screen is 320): bigger = sparser
 CLOUD_PATH = [(3, 36), (1, 74), (5, 44), (2, 86), (4, 32), (6, 62)]   # in this order round the loop, evenly spaced:
                                 # (which cloud - 1 to 6, left to right in the picture - its top's y)
-# The ships' shadows (the user, 2026-12-02): each ship's own outline (patch 510's ships, the kid left out) squashed
+# The ships' shadows: each ship's own outline (patch 510's ships, the kid left out) squashed
 # flat into a dark patch on the ground below it - a checkerboard of it, swapped for the other checkerboard every
 # frame (on a CRT: half see-through; in MAME / on an LCD it shimmers or shows the dots).
 SHADOW_Y = 200                 # the shadows' middle (the meadow is y 176-223)
 SHADOW_GROW = 0.04              # the highlighted ship bobs (patch 510): its shadow this much bigger for each px
-                                # the ship sinks, smaller for each px it rises (the user, 2026-12-04)
+                                # the ship sinks, smaller for each px it rises
 BOB, BOB_TABLE = 3, 0x10CC04    # (patch 510's: px up and down; its clock - the bob is BOB x sin, 32 steps, the
                                 # clock / 2)
 SHADOW_H = 7                    # px tall
@@ -74,21 +76,20 @@ SHIP_TILES = ([[0xF04 + k + 0x10 * r for r in range(4)] for k in range(4)],   # 
               [[0xF10 + k + 0x10 * r for r in range(4)] for k in range(4)])
 SHIP_TILES[0][2][3] = 0xF00     # (the boy's propeller)
 SHIP_BLACK = 15                 # (the ships' black: not part of them)
-# The kids on the ships (the user, 2026-12-02): hands down and still; once A picks one, that one waves as in the
+# The kids on the ships: hands down and still; once A picks one, that one waves as in the
 # CLEAR BONUS window - its two poses, KID_POSES, each shown 8 frames.
 KID_SPRITES = (0x14B, 0x151)    # patch 510's kid chains (2 x 2 tiles), the boy's, the girl's
 KID_POSES = ((0xF2A, 0xF28), (0xF0A, 0xF08))   # each kid's (hands down, arms out) first tile; the others +1, +0x10
 KID_SELECTED = 0x100909         # 0 the boy picked, 1 the girl
 KID_WAVE = 8                    # frames per pose
 KID_PALETTES = (0x30, 0x32)     # (as patch 510 draws them)
-# Rod's hands-down pose has one eye shut (the user, 2026-12-02: both open here): a copy of its tile with the eye
+# Rod's hands-down pose has one eye shut (both open here): a copy of its tile with the eye
 # (EYE: x, y, width, height in the 32 x 32 kid) from his arms-out pose - the game's own tiles left as they are.
 EYE = (12, 19, 4, 3)
-SHIP_DROP = 8                   # Rod's and Amy's ships (and kids) this many px lower than patch 510 put them (the
-                                # user, 2026-12-04: "lower rod and amy a little")
+SHIP_DROP = 8                   # Rod's and Amy's ships (and kids) this many px lower than patch 510 put them
 NAME_DROP = 1                   # (patch 510's red names: moved down, then hidden - the frames below carry the names)
-# The picked kid's frame (the user, 2026-12-04, mock-up F2): a brown frame round the highlighted kid's ship, the name
-# set into a gap in its top edge. Drawn here unless FRAME_ART is given (a PNG the user may draw: the frame alone, its
+# The picked kid's frame: a brown frame round the highlighted kid's ship, the name
+# set into a gap in its top edge. Drawn here unless FRAME_ART is given (a drawn PNG: the frame alone, its
 # top edge FRAME_EDGE px thick - the gap and the name are added to it).
 FRAME_ART = None                # e.g. "art/select/name_frame.png" (FRAME_BOX's width x height)
 FRAME_BOX = (-6, -8, 77, 81)    # the frame from each ship's top-left corner: x, y, width, height (px)
@@ -104,24 +105,24 @@ FRAMES = 0x0E6                  # 2 x 5 sprites (to 0x0EF): the boy's frame, the
 NO_TIME_LIMIT = False           # True: the select's timer held full until A is pressed (for composing the screen)
 SELECT_SECONDS = 25             # the select's time limit (the game's own: 320 frames, 5.4 s), then it picks for you
 SWAP_SECONDS = 5                # halfway (the first kid's tower done): the select again, that kid gone, the other
-                                # one picked by itself after this long, or when A is pressed (the user, 2026-12-04:
-                                # 2 s was too quick; the game's own: 96 frames)
+                                # one picked by itself after this long, or when A is pressed (2 s was
+                                # too quick; the game's own: 96 frames)
 P1_PRESSED = 0x100669           # P1 +105: buttons pressed this frame (bit 4: A)
 FPS = 59.185                    # (the Neo Geo's frames a second)
 SHIP_SPRITES = (0x147, 0x14D)   # patch 510's ship chains (4 sprites; the kid's chain, KID_SPRITES, separate)
 P1_SUB, PLUS = 0x10066C, 0x10C036
-# The halfway select's fade (the user, 2026-12-04): the screen cut to black as the god scene ends, held black a moment
+# The halfway select's fade: the screen cut to black as the god scene ends, held black a moment
 # (it hides the play screen being taken down), then the select faded in. How: the Neo Geo's second colour bank is
 # filled with black (a piece each frame of the god scene's last frames) and shown; the select's colours are copied
 # into it a step brighter each time; then the normal bank is shown again.
 FADE_BLACK = 8                  # the halfway's fade in: frames held black first
 FADE_IN_STEP_FRAMES = 2         # ... and frames per brightness step (16 steps: 2 = about half a second)
 # (Was 8 black + 2 a step, ~2/3 s: on real hardware the whole screen went flat bright for ~10 frames as it ended -
-# the user's videos, BackBit + an RGB CRT, 2026-12-05. Tests: no fade = no flash; the fade's work at full brightness
+# videos of a BackBit on an RGB CRT, 2026-12-05. Tests: no fade = no flash; the fade's work at full brightness
 # = no flash; fading in bank 0 without switching banks = flash. So the long dark-to-bright picture sets it off
-# (not MAME). 2 black + 1 a step (~1/3 s) flashed too. The user's TV: a Sony Profeel KX-1901A (early 80s, RGB,
-# no menus) - possibly its own circuits. So for now no fade in at the halfway (the user, 2026-12-05: "ditch the
-# fade for now and then come back to it"); these values are the look they picked in MAME.)
+# (not MAME). 2 black + 1 a step (~1/3 s) flashed too. The TV: a Sony Profeel KX-1901A (early 80s, RGB, no
+# menus) - possibly its own circuits. So for now no fade in at the halfway, to come back to; these values are the
+# look picked in MAME.)
 FADE_TEST_FULL = False          # TEST only: the fade in's work at full brightness (never dark)
 HALFWAY_FADE_IN = False         # False = no fade in at the halfway (the select just appears) - off for now, see above
 FADE_STEP_FRAMES = 2            # the select's fade OUT: frames per brightness step (16 steps: 2 = about half a second)
@@ -129,7 +130,7 @@ FADE_PALETTES = (0x46, 0x47, 0x48, 0x30, 0x32)   # the ships' and kids' colours 
                                 # tiles use (found at build time)
 METER_PENDING, GHOST_PENDING = 0x10C066 + 1, 0x10C066   # (patch 390's: held off during the fade - its colours
                                 # would land in the black bank)
-FADE_OUT = True                 # the select's end (the user, 2026-12-04: "so fast"): faded out to black over its last
+FADE_OUT = True                 # the select's end (it was abrupt): faded out to black over its last
                                 # 16 x FADE_STEP_FRAMES frames, then black FADE_OUT_HOLD frames more, then the map
 FADE_OUT_HOLD = 6               # (also hides 2 frames of the game's own select pictures as the map comes up)
 P1_LEVEL = 0x100906             # P1 +774: the level (60 at the halfway)
@@ -151,7 +152,7 @@ MINE, CLOCK, LAST_COL, SWAPPING, TIMED = RAM, RAM + 2, RAM + 4, RAM + 6, RAM + 7
 FADE, FADE_COUNT, BANK_CLEARED, FADE_BUF = RAM + 8, RAM + 9, RAM + 10, RAM + 16   # (the fade: to 0x10CDAF)
 FADING_OUT, OUT_COUNT = RAM + 11, RAM + 12
 FADE_DONE = RAM + 13            # 1 once the halfway's fade in has started (it can't start again until the level
-                                # moves on from 60 - the user saw it play twice on real hardware, 2026-12-05)
+                                # moves on from 60 - it played twice on real hardware)
                                 # (to 0x10CD87; SWAPPING: 1 at
                                 # the halfway select; TIMED: 1 once the time limit is set)
 SYSTEM_MODE = 0x10FD82
@@ -323,7 +324,6 @@ def make_frames(rom, root, read_rgba, rgb_to_neo):
 def apply(rom):
     import os
     from png_tiles import read_rgba, rgb_to_neo, neo_to_rgb
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
     def picture(n):
@@ -445,7 +445,7 @@ def apply(rom):
             sizes.append(phases)
         shadows.append(sizes)
 
-    # the tower: the user's art in patch 570's palette (the nearest colour where one isn't in it)
+    # the tower: its art in patch 570's palette (the nearest colour where one isn't in it)
     pal = None
     for line in open(os.path.join(root, "art", "ending", "palettes.txt")):
         w = line.split()
@@ -465,7 +465,7 @@ def apply(rom):
                     if 0 <= u < len(art[0]) and v < len(art) and art[v][u][1] >= 128:
                         out[y][x] = nearest(art[v][u][0])
             if any(any(row) for row in out):
-                t = rom.add_sprite_tile(out, why="1P Plus select: the user's tower", share=True)
+                t = rom.add_sprite_tile(out, why="1P Plus select: the tower", share=True)
                 col.append((t & 0xFFFF, TOWER_PALETTE << 8 | (t >> 16 & 15) << 4))
             else:
                 col.append((0x0080, 0x0000))     # (the game's blank tile)
@@ -804,7 +804,7 @@ def apply(rom):
             and rom.u32(h + 8) == 0x4EF82662]   # (jmp 0x2662, short address)
     assert len(hits) == 1, hits
     rom.write(hits[0] + 6, b"\x60", expect=b"\x67",
-              why="patch 360 undone: the halfway character select back in 1 PLAYER PLUS (the user, 2026-12-04)")
+              why="patch 360 undone: the halfway character select back in 1 PLAYER PLUS")
     ending_layout_from_its_first_frame(rom)
     no_whoosh_when_the_build_up_is_skipped(rom)
     name_entry_blocks_dimmed(rom)
@@ -826,8 +826,7 @@ def apply(rom):
     original_game_original_text(rom)
 
 
-HTP_FADE = False                # the how-to-play's end: True = a fade out to black; False = a clean cut to black (the
-                                # user, 2026-12-05: "i dont like the fade, can we just do a clean cut")
+HTP_FADE = False                # the how-to-play's end: True = a fade out to black; False = a clean cut to black
 HTP_FADE_STEP_FRAMES = 2        # (the fade) frames per brightness step (16 steps: 2 = about half a second)
 HTP_SHOW_AFTER = 2              # frames the black holds once the select is up (its first frame had a black strip)
 HTP_STATE = 0x10CDBC            # spare RAM: 0, 1 fading, 2 black (the select being put together)
@@ -837,7 +836,7 @@ HTP_HOLD = 0x10CDBF             # spare RAM: frames black (a limit: shown again 
 
 
 def how_to_play_fade_out(rom):
-    """The user (2026-12-05, option A): the how-to-play -> character select changeover showed ~4 frames of the screen
+    """The how-to-play -> character select changeover showed ~4 frames of the screen
     being taken apart and the select put together (the game does it while the picture is drawn) - whether the
     how-to-play was skipped (A) or ran out. Now, as the select's own exit: the how-to-play fades to black, the black
     holds while the game changes over, and the select shows once it's up.
@@ -851,7 +850,6 @@ def how_to_play_fade_out(rom):
         the select's game colours (its ships, kids) written there from the table (as the select fades use them).
     Hooked into this patch's own vblank code (its last jump: so after its colours and before the game's vblank
     work). 1P Plus on the AES only (the ORIGINAL GAME's how-to-play as it was)."""
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     plus, top_mode, mine = 0x10C036, 0x100546, MINE
     # the palettes the how-to-play shows (measured in MAME through a whole demo) and their colours
     def table(n):
@@ -1070,18 +1068,17 @@ clear_piece:                           | the second bank: its next 512 bytes cle
 
 
 NAME_DIM = 0.4                  # 1P Plus name entry after losing a floor: the well's blocks at this brightness (1 = as
-                                # they are, 0 = black) so the white letters read over them (the user picked 0.4)
+                                # they are, 0 = black) so the white letters read over them
 NAME_DIM_PALETTES = (0x21, 0x50)   # the well's sprites' palettes then (the grey blocks; 0x50 the other well sprites)
 NAME_DIMMED = 0x10CDB0          # spare RAM: 1 while they're dimmed
 
 
 def name_entry_blocks_dimmed(rom):
-    """The user (2026-10-26 / 2026-12-05, option 1 of the preview): in 1 PLAYER PLUS the name entry after a lost
+    """In 1 PLAYER PLUS the name entry after a lost
     floor (P1 sub-mode 19, not after the ending - patch 530's AFTER_ENDING) is printed over the greyed-out well, and
     the white letters ran into the grey blocks. Their palettes are dimmed while it's up, put back after. Written in
     the vblank (the hook patches 270 / 390 / 590 use); the colours from the game's colour table, never read back
     from the video chip (unreliable on real hardware) - the game never changes these two during the name entry."""
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     vblank, p1_sub, plus, after_ending = 0x1308, 0x10066C, 0x10C036, 0x10CC0A
 
     def dim(c):
@@ -1143,11 +1140,10 @@ FLASH_COLOURS = 0x10CDB2        # spare RAM: those 5 colours (to 0x10CDBB)
 
 
 def best_players_flash_in_the_vblank(rom):
-    """The user (2026-12-05, real hardware): BEST PLAYERS after a game with a new entry showed a static line near
+    """Seen on real hardware: BEST PLAYERS after a game with a new entry showed a static line near
     the top. The new entry's row flashes: the main loop writes 5 colours of palette 0x0A (colours 10-14, 0x400154)
     each frame (0x7868) - mid-screen, lines 27-31 in MAME. In 1 PLAYER PLUS (AES) they go to RAM instead and are
     written in the vblank (the hook above). (ORIGINAL GAME and the MVS as they were.)"""
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     vblank, plus, at, colours = 0x1308, 0x10C036, 0x7868, 0x400154
     redirect = rom.place_code(f"""
     lea 0x{colours:X},%a0
@@ -1177,11 +1173,10 @@ def best_players_flash_in_the_vblank(rom):
 
 
 def shadows_through_the_name_entry(rom):
-    """The user (2026-12-05): the NEXT pieces' drop shadows (patch 550) vanished when the name entry came up - 550
+    """The NEXT pieces' drop shadows (patch 550) vanished when the name entry came up - 550
     shows them only in P1 sub-modes 8-12 (in the scenes the game uses NEXT's sprites for the kid). Now also through
     the grey-out and the name entry after a lost floor (17-20, not after the ending - the pieces are put away
     there). 550's check (cmp.b #8 ; blo.s ; cmp.b #12 ; bhi.s ; moveq #1,d3) made one call."""
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     p1_sub, after_ending = 0x10066C, 0x10CC0A
     sub = p1_sub.to_bytes(4, "big")
     hits = [h for h in range(0x30600, len(rom.data) - 24, 2)
@@ -1209,12 +1204,11 @@ def shadows_through_the_name_entry(rom):
 
 
 def no_whoosh_when_the_build_up_is_skipped(rom):
-    """The user (2026-11-03 / 2026-12-05): Start during the story, or BACK from OPTIONS, comes back to the finished
+    """Start during the story, or BACK from OPTIONS, comes back to the finished
     title (patch 050 cuts the logo's build-up), but the build-up's whoosh (sound 0xFD, the sound test's FX #30) still
     played over it: attract step 3 asks for it as it hands over to step 4, and 050 makes its cut only after. Both
     come with patch 040's "open the menu once the title is up" note (PENDING) - with it set, no whoosh. (AES only;
     the title's other ways in - power on, after the high scores or the story - keep it.)"""
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     at, pending, sound, queue = 0x7328, 0x10C004, 0x10054C, 0x8BD2
     old = bytes.fromhex("13FC00FD0010054C") + bytes.fromhex("4EBA") + (queue - (at + 10)).to_bytes(2, "big")
     code = rom.place_code(f"""
@@ -1231,12 +1225,11 @@ def no_whoosh_when_the_build_up_is_skipped(rom):
 
 
 def ending_layout_from_its_first_frame(rom):
-    """The user (2026-12-05): the ending's first 2 frames showed the old score panel. On the frame P1's sub-mode
+    """The ending's first 2 frames showed the old score panel. On the frame P1's sub-mode
     goes 25 -> 26, patch 290's copy of it (SUB_FRAME, which patches 130 / 170 read) said 26, and patch 500's
     "say 12 in the ending" didn't run until the next frame - so the HUD dropped for a frame and the game's own panel
     text showed. Now the copy itself says 12 in the ending (and the small next pieces are put away, as 500 does).
     Hooked at 290's copy (patch 435's stub, called with jsr + 2 nops)."""
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     sub_frame, p1_sub, plus, ready = 0x10C05F, 0x10066C, 0x10C036, 0x10C051
     copy = bytes.fromhex("13F9") + p1_sub.to_bytes(4, "big") + sub_frame.to_bytes(4, "big")
     calls = [a for a in range(0x30600, len(rom.data) - 10, 2)
@@ -1294,7 +1287,7 @@ def lower_the_ships(rom):
 
 
 def colours_in_the_vblank(rom, pals, fade_palettes, own_colours):
-    """The user (2026-12-04, BackBit): static lines near the top of the screen from the how-to-play on, in play too
+    """Seen on a BackBit: static lines near the top of the screen from the how-to-play on, in play too
     (not in MAME) - colours read or written while the picture is drawn. Three did it, each frame:
       * patch 550's pieces' shadow colour: checked (a read) from the sprite set-up list, which runs on into the
         picture (MAME lines 38-230) - its check skipped, the colour written here instead;
@@ -1303,11 +1296,10 @@ def colours_in_the_vblank(rom, pals, fade_palettes, own_colours):
       * this patch's own colours (from the main loop) - written here instead while the select is up.
     Here = first thing in the vblank (the hook patches 270 / 390 use), before the game's long vblank work.
     The fades' colours come from the ROM, not read back from bank 0: on real hardware the halfway's fade in climbed
-    to white and then jumped to the picture (the user's video, BackBit, 2026-12-05) - its reads of bank 0 came back
+    to white and then jumped to the picture (seen on a BackBit) - its reads of bank 0 came back
     wrong there (not in MAME; the fade out, reading the same way, looked right). Each palette's 15 colours: this
     patch's own (as written each frame), or the game's colour table (GAME_COLOURS) - checked against bank 0 in MAME
     on both selects (every one matched)."""
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
 
     # patch 550: tst.b SHOWN ; beq.s 9f ; cmp.w #colour,<palette 0xF4's colour 1> -> the beq made a bra
     shown550, first550 = 0x10CE00, 0x400000 + 0xF4 * 32 + 2
@@ -1440,7 +1432,7 @@ def colours_in_the_vblank(rom, pals, fade_palettes, own_colours):
 47: clr.b 0x{FADE:X}                   | full brightness: bank 0 shown again. Bank 1 is not cleared again for the
     move.b %d0,0x3A001F                | fade out (BANK_CLEARED stays 8): the fade in only wrote palettes the fade
     bra.w 59f                          | out rewrites. (A try at fading in bank 0 itself, no switching: the flash
-48: move.b %d0,0x3A000F                | stayed and the god scene's last frames broke up - the user, 2026-12-05.)
+48: move.b %d0,0x3A000F                | stayed and the god scene's last frames broke up.)
     bra.w 59f
 49: tst.b 0x{FADING_OUT:X}             | the fade out: the select's colours copied into bank 1 a step darker each
     beq.w 59f                          | time, then black a while (the map coming up), then bank 0 again
@@ -1551,12 +1543,11 @@ BALLOON_PENDING = 0x10CDC0      # spare RAM: 1 when the balloon's colour 12 wait
 
 
 def balloon_colour_in_the_vblank(rom):
-    """TODO (2026-12-04, the user OK'd 2026-12-05): patch 220 (the big balloon, 1P Plus) checks the balloon's colour 12
-    (palette 0x22) and sets the user's dark blue when it's the original brown - from the main loop, now and then
+    """Patch 220 (the big balloon, 1P Plus) checks the balloon's colour 12
+    (palette 0x22) and sets its dark blue when it's the original brown - from the main loop, now and then
     while the picture is drawn (MAME line 109, a floor clear): colours read or written then can show as a static
     line on real hardware. Its check + write (cmp.w ; bne.s ; move.w - 18 bytes) now just leave a note, and the
     check + write are done in the vblank."""
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     colour12, old_colour = 0x400000 + 0x22 * 32 + 12 * 2, 0x3951
     hits = [h for h in range(0x30600, len(rom.data) - 20, 2)
             if rom.u16(h) == 0x0C79 and rom.u16(h + 2) == old_colour and rom.u32(h + 4) == colour12
@@ -1592,12 +1583,11 @@ USER_MODE, TOP_MODE = 0x10FDAF, 0x100546
 
 
 def name_entry_underscores(rom):
-    """Item 15 (2026-12-05, the user's pick: shorter, centred on the 4 slots - not END - 1P Plus only): the 1P Plus
-    name entry's 4 letters move one column right, so the 4 slots sit centred under NAME ENTRY, and a short
-    underscore marks each slot. Patch 090's cursor-spot picker (its lea of patch 530's moved-up spots) and patch
-    530's B-back lea of its own copy now pick a copy one column right in 1P Plus; the vblank draws the underscores
-    (straight to the fix layer) during sub-mode 19 in a 1P Plus game, and blanks them after."""
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    """Short underscores, centred on the 4 slots (not END), 1P Plus only: the 1P Plus name entry's 4 letters move one
+    column right, so the 4 slots sit centred under NAME ENTRY, and a short underscore marks each slot. Patch 090's
+    cursor-spot picker (its lea of patch 530's moved-up spots) and patch 530's B-back lea of its own copy now pick a
+    copy one column right in 1P Plus; the vblank draws the underscores (straight to the fix layer) during sub-mode 19 in
+    a 1P Plus game, and blanks them after."""
     pattern = bytes.fromhex("41F8244A" "4A390010FD82" "6606" "41F9")
     at = rom.data.find(pattern)
     assert at > 0 and rom.data.find(pattern, at + 2) < 0, "patch 090's spot picker"
@@ -1667,7 +1657,7 @@ def name_entry_underscores(rom):
     rom.write(vblank, jsr(code), expect=jsr(prev), why="the vblank: the name entry's underscores (1P Plus)")
 
 
-# OPTIONS split (the user, 2026-12-05; mock-up options_mock.png OK'd): OPTIONS = LEVEL SELECT / DIFFICULTY / SOUND TEST
+# OPTIONS split: OPTIONS = LEVEL SELECT / DIFFICULTY / SOUND TEST
 # / BACK, and LEVEL SELECT opens a page of its own: GAME ORIGINAL|1P PLUS / LEVEL / TEST / BACK (back to OPTIONS).
 import os
 RELEASE = os.environ.get("HACK_RELEASE") == "1"   # tools/hackbuild.py --release: the debugging tools left out
@@ -1685,14 +1675,7 @@ def options_split(rom):
     front of it: Up / Down, B and the two new lines (LEVEL SELECT, the second BACK) are handled here, the old code's
     arrow is put on the line the shown one stands for, and the old code's drawing of OPTIONS is skipped (three
     same-size hooks) - the page is drawn here instead."""
-    import importlib.util, os
-    def load(name, file):
-        spec = importlib.util.spec_from_file_location(name, os.path.join(os.path.dirname(__file__), file))
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return mod
-    m = load("p040", "040_title_menu.py")
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    m = load_patch("040_title_menu.py")
     at = lambda row, col: 0x7000 + col * 32 + row
     COL, ROW0, GAP = m.OPTIONS_COLUMN, 12, 2          # (patch 080's rows: the lines from 12, the heading at 8)
     head_at = at(ROW0 - 4, COL)
@@ -2007,14 +1990,13 @@ OPT_WAIT = 0x10CDE7             # spare RAM: frames the stage's map has been up 
 
 
 def level_select_start_black_sooner(rom):
-    """The user (2026-12-05, recording the new OPTIONS' clip): a LEVEL / TEST start from the level select with GAME
+    """A LEVEL / TEST start from the level select with GAME
     1P PLUS showed the how-to-play ~17 frames first. Such a start skips the how-to-play, but this patch's
     how-to-play cut first clears the second colour bank (16 frames, a piece a frame, in the vblank) before it can
     go black. Now that bank is cleared while OPTIONS (or the SOUND TEST) is up, a piece a frame in the vblank, and
     a level-select start tells the cut it's done already - the cut goes black at once. Its black then waited for
     the character select (2 s, its limit: a level-select start has none); now it ends once the stage's map is up.
     (A game on the screen: the bank may have been used - cleared again next time OPTIONS is up.)"""
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     TEXT_PALETTE = 7                   # the how-to-play's text colours (its first frame's text showed)
     MAP_SUB, MAP_WAIT = 6, 3           # the black ends MAP_WAIT frames into P1 sub-mode 6 (the stage's map)
     menu, level_start, user_mode, top_mode, system = 0x10C002, 0x10C00C, 0x10FDAF, 0x100546, 0x10FD82
@@ -2095,11 +2077,10 @@ def level_select_start_black_sooner(rom):
 
 
 def shadows_through_the_quit(rom):
-    """The user (2026-12-05, on the BackBit): TITLE from the 1P Plus pause menu made the NEXT pieces' drop shadows
+    """TITLE from the 1P Plus pause menu made the NEXT pieces' drop shadows
     vanish. The quit goes from the floor straight to P1 sub-mode 24 (GAME OVER over the floor, the pieces still
     up), where patch 550 doesn't show them (this patch's check: 8-12, and 17-20 after a lost floor). Now 24 too
     (not after the ending; after a lost floor the pieces are put away before 24, so nothing shows there)."""
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     p1_sub, after_ending = 0x10066C, 0x10CC0A
     first = bytes.fromhex("0C390008") + p1_sub.to_bytes(4, "big")
     hits = [h for h in range(0x30600, len(rom.data) - 24, 2)
@@ -2121,12 +2102,11 @@ def shadows_through_the_quit(rom):
 
 
 def title_colours_from_a_frame_start(rom):
-    """The user (2026-12-05, on the BackBit): Start during the story (to the title) showed static near the bottom of
+    """Seen on a BackBit: Start during the story (to the title) showed static near the bottom of
     the screen for a moment. Attract step 0 (0x7068, the title's start) loads all the game's colours (8 KB from the
     colour table 0x2E51E) in 4 parts, waiting for the next frame after each - but the first part starts at once,
     wherever the picture is: after a skip it lands while lines ~190-215 are drawn (measured in MAME), and palette
     writes then show as static on the console. Now (AES) it waits for a frame's start before the first part too."""
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     at, table, system, frame_done, flag = 0x7068, 0x2E51E, 0x10FD82, 0x100549, 0x100544
     old = bytes.fromhex("43F9") + table.to_bytes(4, "big")      # lea <colour table>,a1
     code = rom.place_code(f"""
@@ -2143,7 +2123,7 @@ def title_colours_from_a_frame_start(rom):
     rom.write(at, jsr(code), expect=old, why="attract step 0: wait for a frame before loading the colours (AES)")
 
 
-# Pause menus (the user, 2026-12-05): 1P Plus's reads RESUME / GHOST ON|OFF / (NEXT LEVEL) / RESTART / QUIT; the
+# Pause menus: 1P Plus's reads RESUME / GHOST ON|OFF / (NEXT LEVEL) / RESTART / QUIT; the
 # debugging parts go away for the release with one switch.
 DEBUG_PAUSE = not RELEASE       # False (release): no NEXT LEVEL in 1P Plus's pause menu, and no pause
                                 # menu at all in the ORIGINAL GAME (Start does nothing in play, as in the original)
@@ -2155,8 +2135,7 @@ def pause_menus_for_release(rom):
     the arrow's line is turned into the old line for what A does and what each line shows (two calls), its last
     line number changed in place, and TITLE's words made QUIT (a Q on black added). Without DEBUG_PAUSE the
     ORIGINAL GAME's pause (patch 060's debug menu) isn't reached: a pause request there is dropped."""
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
-    plus, system, paused, pause_req, pcursor, ghost_off = 0x10C036, 0x10FD82, 0x10C100, 0x10C101, 0x10C04F, 0x10C04E
+    plus, system, paused, pause_req, pcursor = 0x10C036, 0x10FD82, 0x10C100, 0x10C101, 0x10C04F
     RESUME, NEXT, RESTART, GHOST, TITLE = range(5)            # patch 200's lines
     order = [RESUME, GHOST] + ([NEXT] if DEBUG_PAUSE else []) + [RESTART, TITLE]
     last = len(order) - 1
@@ -2247,7 +2226,6 @@ def beta_mark(rom):
       on resume it puts that back before the pause ends, so the label goes with it)."""
     if not BETA_LABEL:
         return
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     system, top_mode, step, menu, plus, paused = 0x10FD82, 0x100546, 0x1006F0, 0x10C002, 0x10C036, 0x10C100
     small = lambda ch: 0x0420 if ch == " " else (0x0A1A + int(ch) if ch.isdigit() else 0x0A00 + ord(ch) - 65)
     col, row = BETA_TITLE_AT
@@ -2325,10 +2303,9 @@ HOME = 0x10CDE8                 # spare RAM, never written: 0 = "the home consol
 
 
 def mvs_gets_the_new_game(rom):
-    """Beta 1: everything new on the MVS too (the user, 2026-12-05: "these changes need to be live for the mvs mode
-    too"). Every patch checked the BIOS's system mode (tst.b 0x10FD82: 0 on the AES) and ran the original code on the
-    MVS. Those checks - only the patches', not the game's own - now read HOME, always 0, so both machines take the
-    new code. Same-size edits: the patches' code doesn't move."""
+    """Beta 1: everything new on the MVS too, for home arcade setups. Every patch checked the BIOS's system mode (tst.b
+    0x10FD82: 0 on the AES) and ran the original code on the MVS. Those checks - only the patches', not the game's own -
+    now read HOME, always 0, so both machines take the new code. Same-size edits: the patches' code doesn't move."""
     old, new = bytes.fromhex("4A390010FD82"), bytes.fromhex("4A39") + HOME.to_bytes(4, "big")
     at, n = 0, 0
     while True:
@@ -2349,14 +2326,13 @@ CREDIT_DOWN = 0xC00456          # BIOS call: takes the credits in CREDIT_DEC
 
 
 def mvs_coins(rom):
-    """Beta 1, the MVS's coins with the new title menu (the user's picks, 2026-12-05: respect coins, no countdown).
+    """Beta 1, the MVS's coins with the new title menu: coins respected, no countdown.
     With no credits the BIOS never hands the game a Start, so the menu can't open; with a credit, Start opens it
     (patch 040 refuses the BIOS's start, so the BIOS takes nothing). A game started from the menu - the attract loop
     seeing user mode 2 (0x6FC0) - now takes one credit itself (BIOS CREDIT_DOWN; free play takes none). Joining and
     continuing are the BIOS's starts, as in the original. And while the title waits with credits in, the vblank
     holds the BIOS's countdown at 30 (it never reaches 0, so no forced start; it isn't drawn) - done in
     mvs_start_without_credits's vblank code."""
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     start = 0x6FC0
     old = bytes.fromhex("7011" "41F90010E000")          # moveq #17,d0 ; lea 0x10E000,a0 (the start's clears)
     take = rom.place_code(f"""
@@ -2388,7 +2364,6 @@ def mvs_start_without_credits(rom):
     pause menu, skipping the how-to-play, ...). So on the MVS, with no credits and not on free play (then the BIOS
     gives every Start itself), a P1 Start while P1 is playing (+0x30A = 1: not at CONTINUE, which is 2) is given to
     PLAYER_START from the vblank, the way the BIOS does it. A player who isn't playing still needs a credit."""
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     vblank = 0x1308
     assert rom.u16(vblank) == 0x4EB9
     prev = rom.u32(vblank + 2)
@@ -2450,12 +2425,11 @@ def mvs_insert_coin(rom):
 
 
 def no_old_hold_text(rom):
-    """The user (2026-12-05): "in 1p plus, starting a normal game, right after the wall crumble animation plays, i
-    see some kind of sprite flicker at the top right" - patch 100's old HOLD text (the small font, fix row 3, columns
-    29-32) for one frame. Patch 170 replaced it with the big-font sprite label and blanks those fix tiles every frame
-    of a floor, but 100's hold drawing still writes the word each time it runs (a floor's first piece, and every
-    hold), and when that comes after 170's blanking the old word shows until the next frame. Its 4 letters (data
-    after its empty shape: 16 zero bytes, then the words) are now 170's blank."""
+    """In 1P Plus, a flicker at the top right just after the wall's collapse at a floor's start: patch 100's old HOLD
+    text (the small font, fix row 3, columns 29-32) for one frame. Patch 170 replaced it with the big-font sprite label
+    and blanks those fix tiles every frame of a floor, but 100's hold drawing still writes the word each time it runs (a
+    floor's first piece, and every hold), and when that comes after 170's blanking the old word shows until the next
+    frame. Its 4 letters (data after its empty shape: 16 zero bytes, then the words) are now 170's blank."""
     small = lambda ch: 0x0A00 + ord(ch) - ord("A")
     word = b"".join(small(c).to_bytes(2, "big") for c in "HOLD")
     data = bytes(16) + word
@@ -2467,14 +2441,12 @@ def no_old_hold_text(rom):
 
 
 def original_game_original_text(rom):
-    """The user (2026-12-05): "i was hoping to keep the original untouched. is it possible for each mode to have its
-    own text?" - patch 350's rewritten English (the user's text review) now shows only in 1 PLAYER PLUS and in the
+    """Each game its own text: patch 350's rewritten English now shows only in 1 PLAYER PLUS and in the
     story; the original game is back to SNK's English (its how-to-play pages, the gods' dialogue, the ending). The
-    story keeps the rewrite (the user's pick: it plays from the title, before a game is chosen). 350's three table
+    story keeps the rewrite (it plays from the title, before a game is chosen). 350's three table
     pickers (lea the original's table ; tst.b <home> ; bne.s 9f ; lea the copy ; 9: rts) get a check of their own in
     place of the tst / bne (same size): the dialogue's and the scene scripts' copies in a 1P Plus game; the story
     table's (the story and the original how-to-play's pages) unless a game is on that isn't 1P Plus."""
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     plus, user_mode = 0x10C036, 0x10FDAF
     tables = {0x2C86A: "the dialogue", 0x2C73A: "the scene scripts", 0x2DBE4: "the story / how-to-play"}
     in_plus = rom.place_code(f"""

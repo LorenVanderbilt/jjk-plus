@@ -1,7 +1,8 @@
 NAME = "label-font"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - NEXT and HOLD in the big font, as SCORE and STAGE"
+DESCRIPTION = "1 PLAYER PLUS - NEXT and HOLD in the big font, as SCORE and STAGE"
+from patchlib import load_patch
 
-# The user (2026-11-03): NEXT and HOLD (patch 170's labels, the small white font) in the font of SCORE and STAGE
+# NEXT and HOLD (patch 170's labels, the small white font) in the font of SCORE and STAGE
 # (the game's big panel font: fix tiles, rows shaded E E D D C B A top to bottom, a shadow F one pixel down and
 # right). It has only the letters the game's panel uses (S C O R E T A G F L); N X H D are drawn here in its style
 # (GLYPHS below: # = the letter, its shading and shadow added). 170's label tiles, in its code, are swapped for these.
@@ -17,12 +18,7 @@ LABELS = 0x162                  # patch 170's label sprites: NEXT (2), HOLD (2)
 
 
 def apply(rom):
-    import importlib.util
-    import os
-    here = os.path.dirname(os.path.abspath(__file__))
-    spec = importlib.util.spec_from_file_location("hud170", os.path.join(here, "170_hud.py"))
-    hud = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(hud)
+    hud = load_patch("170_hud.py")
 
     def glyph(ch):
         if ch in BIG:

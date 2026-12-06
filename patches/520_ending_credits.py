@@ -1,14 +1,16 @@
 NAME = "ending-credits"
-DESCRIPTION = "Home console (AES): the ending's credits - a PLUS VERSION page; 1P Plus: the credits' black stops at the well's edge"
+DESCRIPTION = "the ending's credits - a PLUS VERSION page; 1P Plus: the credits' black stops at the well's edge"
 
-# The user (2026-11-22):
-#  * "Add me to the credits as Plus Version: Loren Vanderbilt III" - one more page after SPECIAL THANKS, on the AES
-#    (both games). The credits (P1 sub-mode 26): text messages 103-114 (the table 0x2A5DE; each page twice - P1's
-#    palettes D / C, P2's F / E), drawn by the ending's steps (table 0x90A4) - each black break shows two pages, one per
-#    256-frame cycle of the timer (P1 +0x100) that fades their palettes in and out (0x953A); the message number is
-#    +0x104, 2 on each time. The last break's second step (0x9584, the step table's 15th entry) here runs one more
-#    cycle after SPECIAL THANKS with PAGE (its rows blanked first). The name is 20 letters, wider than the window
-#    (1 PLAYER PLUS: 16 columns, the original's: 12), so it takes two lines there (three in the original's).
+from patchlib import jsr
+
+# Two things:
+#  * A PLUS VERSION credit for Loren Vanderbilt III: one more page after SPECIAL THANKS, in both games. The credits (P1
+#    sub-mode 26): text messages 103-114 (the table 0x2A5DE; each page twice - P1's palettes D / C, P2's F / E), drawn
+#    by the ending's steps (table 0x90A4) - each black break shows two pages, one per 256-frame cycle of the timer (P1
+#    +0x100) that fades their palettes in and out (0x953A); the message number is +0x104, 2 on each time. The last
+#    break's second step (0x9584, the step table's 15th entry) here runs one more cycle after SPECIAL THANKS with PAGE
+#    (its rows blanked first). The name is 20 letters, wider than the window (1 PLAYER PLUS: 16 columns, the original's:
+#    12), so it takes two lines there (three in the original's).
 #  * 1 PLAYER PLUS: the credits' black (patch 500: 9 sprites of 16 px from x 92) ran 8 px past the well (x 227)
 #    into the right panel - its last sprite is drawn 8 px wide (horizontal shrink).
 HEADING = "PLUS VERSION"
@@ -35,7 +37,6 @@ LIST = 0x136A                   # jsr <an earlier patch's> (the vblank: the spri
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     assert rom.u32(STEPS + 4 * LAST_SECOND) == 0x9584, "the ending's step table"
 
     def tile(ch):

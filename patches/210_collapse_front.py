@@ -1,8 +1,9 @@
 NAME = "collapse-front"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the brick wall's collapse in front of the well's frame; no wall strip on the map"
+DESCRIPTION = "1 PLAYER PLUS - the brick wall's collapse in front of the well's frame; no wall strip on the map"
+from patchlib import jmp, jsr
 
-# The user (2026-11-02): before a floor, the brick wall's collapse played behind the well's frame - it should be in
-# front, as in the original; and on the map a strip of brick wall peeked out at the screen's left edge.
+# Before a floor, the brick wall's collapse played behind the well's frame: it should be in front, as in the
+# original. And on the map a strip of brick wall peeked out at the screen's left edge.
 # * The collapse is the game's sprites 0x141-0x14C (12 wide), its picture redrawn each frame (0x8EBA at VRAM 0x5040)
 #   and placed through the set-up list (an entry for 0x140, "first - 1"). The original's frame (0x12D-0x134) was
 #   below them; patch 130's new frame (0x159-0x161) is above. In a 1 PLAYER PLUS game it now goes to sprites
@@ -25,8 +26,6 @@ NEW_HOLD = bytes.fromhex("38BC") + (HOLD_SPRITE - 1).to_bytes(2, "big")
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
-    jmp = lambda a: bytes.fromhex("4EF9") + a.to_bytes(4, "big")
     assert rom.u16(LIST) == 0x4EB9
     prev = rom.u32(LIST + 2)
     old_tiles, new_tiles = OLD_DEBRIS * 64, DEBRIS * 64

@@ -1,9 +1,11 @@
 NAME = "plus-how-to-play"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - its own how-to-play (step 1: played by the 1P Plus game, the well at the left)"
+DESCRIPTION = "1 PLAYER PLUS - its own how-to-play (step 1: played by the 1P Plus game, the well at the left)"
 
-# The user (2026-11-28): a new how-to-play for 1 PLAYER PLUS - the well hugging the left side of the screen, the right
-# side the stick and buttons with the kids pressing them (as the original's), the written explanations under them
-# (mock-up: art/how_to_play/mock_a.png). Step 1, this: the demo is played by the 1P Plus game, the well at the left.
+from patchlib import jsr, load_tool
+
+# A new how-to-play for 1 PLAYER PLUS - the well hugging the left side of the screen, the right side the stick and
+# buttons with the kids pressing them (as the original's), the written explanations under them
+# (art/how_to_play/mock_a.png). Step 1, this: the demo is played by the 1P Plus game, the well at the left.
 #  * Patch 110 set 1P Plus aside during the how-to-play (top mode 1) so its demo played the original way: no more -
 #    PLUS stays on (its "clr.b PLUS" there: nops), and 110's layout ("is the screen moved now?") counts top mode 1 too.
 #    The demo's scripted presses (docs/code_map.md, how-to-play) go through the same input byte the 1P Plus controls
@@ -20,17 +22,16 @@ DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - its own how-to-play (step 1: 
 #    how-to-play - their "1P Plus?" test reads PANELS (1P Plus and not the how-to-play) instead. A last pass at the
 #    vblank's end moves anything else (sprites written once). After the how-to-play every moved sprite goes back
 #    and every parked one gets its x again, hidden (if the game hasn't rewritten it): all of them are placed again,
-#    height and all, by whatever shows them (the demo's queue pieces otherwise showed on the character select). (Our own sprites for the right side -
-#    step 2 - will be written marked, so they stay.)
+#    height and all, by whatever shows them (the demo's queue pieces otherwise showed on the character select). (Our own
+#    sprites for the right side - step 2 - will be written marked, so they stay.)
 #  * The fix layer: patch 110's address remap - in the how-to-play the well's columns move 2 (not 11), the panel's
 #    and P2's go off screen (row 31).
 SHIFT = 72                      # px left of the 1P Plus screen: the well (x 92-227) at 20-155 (a multiple of 8: text)
 KEEP = (16, 156)                # x kept after the shift (else parked)
 NEVER_PARKED = [(0x02E, 0x038), (0x03E, 0x042)]   # the ghost, the falling piece: their 4 x 4 box can hang past the
-                                                  # well's left edge (an upright I against the wall - the user saw it
-                                                  # vanish), so they're only ever moved; and the L-BALL's sphere
-                                                  # (0x032-0x037, 6 wide: parked, only its flash showed - the user,
-                                                  # 2026-11-30)
+                                                  # well's left edge (an upright I against the wall vanished
+                                                  # otherwise), so they're only ever moved; and the L-BALL's sphere
+                                                  # (0x032-0x037, 6 wide: parked, only its flash showed)
 PARK_X = 320                    # off screen (a chain up to 12 sprites wide stays off: 320-511)
 PARKED = (PARK_X << 7) | 1
 RANGES = [(0x001, 0x080), (0x100, 0x178)]   # sprites whose x is kept when parked (a word each)
@@ -49,7 +50,7 @@ SETUP_LIST = 0x100100
 WALL_KEY, WALL_SHORT, WALL_FULL = 0x0001, 0xF80D, 0xF821
 # Patch 130's lower half of the well (chain 0x022) gets its x written straight in its list hook each frame
 # (move.w #0x3200,2(a4) - x 100): moved after the hooks, a frame whose list hooks ran late showed its unmoved
-# 10th sprite in the caption box for a few lines (the user: glitching there). Written moved in the first place.
+# 10th sprite in the caption box for a few lines (a glitch there). Written moved in the first place.
 HALF_X_WRITE = bytes.fromhex("38BC8422" "397C32000002")      # move.w #0x8422,(a4) ; move.w #0x3200,2(a4)
 LIST = 0x136A
 RUNNER_X = 0x1542               # jsr <the chain> (an object's x: (a4) set, 2(a5) the x)
@@ -61,10 +62,10 @@ QUEUE_READY = 0x10C051          # patch 250's: 1 once its queue is filled (this 
                                 # its small pieces showed on the character select
 KEPT = 0x10CE0E                 # words, RANGES' sprites in turn (0: none; else the x | 1) - to 0x10CFFB
 
-# Step 2 (the user, 2026-11-28 - mock-up A, no pillars): the right side. Two boxes (fix layer, a 2 px gold line):
+# Step 2 (no pillars): the right side. Two boxes (fix layer, a 2 px gold line):
 # the top one with the stick and the buttons A-D, the kid (the boy in the first demo, the girl in the second) hopping
 # onto each button as the demo's script presses it; the bottom one with the captions. The game's own sprites as
-# placeholders (the user may redraw the stick / buttons, and pick other kid poses later); C and D are B with its
+# placeholders (the stick / buttons may be redrawn, and other kid poses picked, later); C and D are B with its
 # letter redrawn. The kid and buttons follow the demo's press script itself (0x7B3A[mode - 1]: (frame, directions,
 # buttons) entries, the frame count at P1 +0xEA): the kid hops onto the next button over the HOP frames before its
 # press, lands on it and presses it; the stick leans and an arrow blinks for a direction (Up: the down arrow
@@ -73,7 +74,7 @@ KEPT = 0x10CE0E                 # words, RANGES' sprites in turn (0: none; else 
 BOXES = [(20, 3, 38, 13), (20, 14, 38, 28)]     # fix columns / rows (first, last): x 160-311, y 8-95 / 96-215
 BOX_PALETTE = 0x0D                               # (fix palettes 0x0C-0x0F unused here)
 BOX_COLOURS = [(214, 181, 99), (60, 44, 30)]     # the line, its shadow inside
-BOX_LINES = False                                # the boxes' gold lines (the user, 2026-11-30: none - just black)
+BOX_LINES = False                                # the boxes' gold lines (off: just black)
 CAPTION_AT = (21, 15)                            # the captions' first letter (column, row): x 168, y 104
 CAPTION_OLD = 0x732C                             # where the original's caption side puts them
 STICK_AT = (172, 32)                             # top left of the stick (2 x 3 tiles)
@@ -82,7 +83,7 @@ KID_DY = -26                                     # the kid's top above a button'
 HOP, HOP_HEIGHT = 20, 18                         # frames of a hop to a button, its height
 PRESS_SHOW = 10                                  # frames a press shows (the button down, the kid crouched)
 BUTTON_SINK = 2                                  # px a pressed button (and the kid on it) dips
-# The kids (the user, 2026-11-30): the boy on A, the girl on B, both there all along; the girl presses C, the boy D.
+# The kids: the boy on A, the girl on B, both there all along; the girl presses C, the boy D.
 # A kid stays on the last button pressed until their next press. A move to the next button over is a hop; a longer
 # one (the boy, A <-> D) a pop: he vanishes in sparkles and pops back in above the button (the game's own pop-in
 # frames, as the original's girl appears), then drops onto it. POP: (frames before the press, frame, where, dy) -
@@ -90,12 +91,12 @@ BUTTON_SINK = 2                                  # px a pressed button (and the 
 POP = [(34, 5, 0, 0), (30, 4, 0, 0), (26, 3, 0, 0), (22, -1, 0, 0), (18, 3, 1, -24), (14, 4, 1, -24),
        (10, 5, 1, -24), (6, 2, 1, -24)]          # (from 6 frames out: falling onto it)
 # The captions' button letters in the buttons' colours: write them in lower case in CUES (a b c d). (Tried
-# 2026-11-30; the user: not working - none used now.)
+# 2026-11-30: it didn't work - none used now.)
 LETTER_COLOURS = [[(255, 120, 120), (230, 40, 40), (140, 0, 0)],      # A red (the font's light, middle, dark)
                   [(255, 240, 120), (240, 200, 0), (150, 110, 0)],     # B yellow
                   [(130, 255, 130), (30, 200, 30), (0, 110, 0)],       # C green
                   [(130, 200, 255), (30, 130, 240), (0, 60, 150)]]     # D blue
-# The ship's putter (sound 0xDB, every ~0.6 s while it's in the well - the user, 2026-11-30: "terrible", quieter in
+# The ship's putter (sound 0xDB, every ~0.6 s while it's in the well - too loud there; quieter in
 # the how-to-play only): a copy at SHIP_SOUND_COPY (0xE9 - one of the game's never-played copies of 0xE4) with its
 # level lowered, played instead of 0xDB in the 1P Plus how-to-play. The sound ROM's ADPCM-A table: 11 bytes a
 # command from 0xC0 at M1 ADPCM_A_TABLE - start, end (little-endian, 256-byte units), 0 0 0, ff ff, pan | level
@@ -108,7 +109,7 @@ QUEUE_SOUND = 0x8BD2                             # moveq #0,d1 ; move.b 0x10054A
 LETTER_PALETTE = 0x0F           # (the captions' routine ORs palette 7 into each letter: 0x0F is the one that survives)
 LEAN_SHOW = 8                                    # frames the stick leans after a direction
 ARROWS_AT = {"down": (8, 40), "left": (-8, 24), "right": (24, 24), "up": (8, -16)}   # from the stick's top left
-# The pictures (the user, 2026-11-30: to be redrawn): art/how_to_play/controls/*.png - stick (centre, down, left,
+# The pictures (to be redrawn): art/how_to_play/controls/*.png - stick (centre, down, left,
 # right, up: 32 x 48 each), arrows (rows up, down, left, right; 3 blink colours across: 16 x 16), buttons (rows A-D;
 # up, pressed across), boy / girl (pressing, standing, in the air: 32 x 32). Painted freely: any colours, see-through
 # where nothing is; each 16 px square at most 15 colours, all of them together at most 15 x len(ART_PALETTES).
@@ -119,7 +120,7 @@ ART_PALETTES = [0x0C, 0x0E, 0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD]   # palettes fre
 SPRITE = 0x090                                   # stick 0x090-0x091, arrow 0x092, buttons 0x093-0x096, boy 0x097-0x098,
                                                  # girl 0x099-0x09A (0x09B: kept unchained)
 DRAWN = 0x10CE0C                                 # spare RAM: 1 while the right side is drawn
-# A black backdrop behind the right side (the user, 2026-11-29: glitching where the captions are - a block of the
+# A black backdrop behind the right side (it glitched where the captions are - a block of the
 # well's showed there for a frame now and then: in a slow frame the vblank's work, the move left with it, is
 # skipped; on a floor that spot is under the right-hand panel). Sprites 0x080-0x089, one chain of solid black tiles
 # (colour 3 of BOX_PALETTE: black), x 160-319, y 8-215 - above the game's sprites, below ours (and the fix layer).
@@ -129,20 +130,21 @@ CAPTION_READ = 0x8FAE                            # move.w (a0)+,d3 ; move.w (a0)
 P1_MODE, P1_FRAME = 0x1006F8, 0x1006EA
 SCRIPTS = 0x7B3A
 
-# Step 3 (the user, 2026-11-28: A / B rotating different ways, C hold, D the L-BALL, Up the quick drop; then, after
-# separate lessons were tried, 2026-11-28/29: one level of the user's that shows every lesson in turn).
-# Captions: CAPTION_WIDTH letters a line, up to CAPTION_ROWS lines, "/" between lines (the font: A-Z 0-9 , . ? ! ' and space).
+# Step 3: the lessons - A / B rotating different ways, C hold, D the L-BALL, Up the quick drop - in one level that
+# shows every lesson in turn (separate lessons were tried first).
+# Captions: CAPTION_WIDTH letters a line, up to CAPTION_ROWS lines, "/" between lines (the font: A-Z 0-9 , . ? ! ' and
+# space).
 CAPTION_WIDTH = 17
 CAPTION_ROWS = 10                                # rows a caption clears (from the first)
-# A cue whose text starts with "+" goes under the one before it, a blank line between (the user, 2026-11-30: the
+# A cue whose text starts with "+" goes under the one before it, a blank line between (the
 # A / B message under the first) - the next cue without "+" clears both.
 METER_FULL = 0x0C00                              # (patch 260's meter: its high byte, 12 steps full - D fires)
-# The lesson level (the user, 2026-11-28: one level showing every lesson in turn, no new well for each): the user
-# paints the well (art/how_to_play/lesson_well.png, a copy of well_template.png - tools/lesson_level.py) and lists
-# the pieces (lesson.txt), then rehearses it - plays it with the pad in the how-to-play itself (the same piece
-# speed, the same well): tools/probes/rehearse.lua sets REHEARSE, and at the next frame P1 restarts on the lesson
-# level, the press script skipped (the pad's presses stand), the timer held. A recording of it (MAME's -record)
-# played back with LESSON_LOG set becomes the demo's script (lesson_script.txt).
+# The lesson level (one level showing every lesson in turn, no new well for each): paint the well
+# (art/how_to_play/lesson_well.png, a copy of well_template.png - tools/lesson_level.py), list the pieces
+# (lesson.txt), then rehearse it - play it with the pad in the how-to-play itself (the same piece speed, the same
+# well): tools/probes/rehearse.lua sets REHEARSE, and at the next frame P1 restarts on the lesson level, the press
+# script skipped (the pad's presses stand), the timer held. A recording of it (MAME's -record) played back with
+# LESSON_LOG set becomes the demo's script (lesson_script.txt).
 LESSON_WELL = "art/how_to_play/lesson_well.png"
 LESSON_WELL_FALLBACK = "art/how_to_play/well_demo1.png"
 LESSON_TEXT = "art/how_to_play/lesson.txt"
@@ -150,14 +152,14 @@ REHEARSE_CAPTION = "REHEARSAL. / PLAY THE LESSON / LEVEL WITH THE / PAD."
 REHEARSE = 0x10CFFE                              # spare RAM (past KEPT): ASKED (by the Lua), REHEARSING
 LEVEL_ON = 0x10CFFF                              # STARTED once the lesson level has started (this how-to-play)
 ASKED, REHEARSING, STARTED = 0x5A, 0xA5, 0xC3    # (values a save from before - this RAM was KEPT's - won't hold)
-# The how-to-play is the lesson level (the user's, 2026-11-30: take 7, on their reworked well and pieces -
+# The how-to-play is the lesson level (take 7, on the reworked well and pieces -
 # art/how_to_play/lesson_take7.inp, its presses in lesson_script.txt; the earlier takes kept): it starts as the
 # how-to-play does (P1 on it straight away) and runs LEVEL_END frames (the balloon escapes at 2100, then ~2.5 s);
 # the captions change at CUES (P1's frame count +0xEA - lined up with the take: the first moves, the rotations (A
 # at 460, B at 534), C at 869 and 1222, Up at 1572, D at 1822, the balloon rising from ~2018 and out at 2100). It
 # replaces the original's two demos (the first never shows, the second's step is skipped: P2 jumps to the last).
 LESSON_SCRIPT = "art/how_to_play/lesson_script.txt"
-LEVEL_END = 2254                                 # (the balloon escapes at 2100; then ~2.5 s - the user)
+LEVEL_END = 2254                                 # (the balloon escapes at 2100; then ~2.5 s)
 CUES = [
     (1, "CONTROL THE / FALLING BLOCKS TO / CLEAR AWAY ROWS. / / A AND B ROTATE / THE BLOCK."),
     (815, "C HOLDS A BLOCK / FOR LATER. / / PRESS C AGAIN TO / SWAP IT BACK IN."),
@@ -181,7 +183,6 @@ P1_SECOND = 0x10064E                             # (the original's second step s
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     slots = sum(b - a for a, b in RANGES)
     assert KEPT + 2 * slots <= 0x10D000
 
@@ -484,7 +485,6 @@ def find_labels(rom, shared):
 def step2(rom, code_on):
     """The right side: the boxes, the captions' place, the stick / buttons / kid."""
     from png_tiles import rgb_to_neo
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     scripts_sel = step3(rom, code_on)
     st = lambda f: (f << 7) & 0xFFFF
 
@@ -506,7 +506,7 @@ def step2(rom, code_on):
                 if any(sides):
                     cells.append((0x7000 + 32 * c + r, BOX_PALETTE << 12 | box_tile(*sides)))
     # patch 100's HOLD label (fix row 3, columns 29-32: written at a floor's start) - in the top box here; cleared
-    # each frame (the user, 2026-11-30)
+    # each frame
     cells += [(0x7000 + 32 * c + 3, 0x0420) for c in range(29, 33)]
     clear_lo = 0x7000 + 32 * BOXES[0][0]
     black = rom.add_sprite_tile([[3] * 16 for _ in range(16)], why="1P Plus how-to-play: the right side's backdrop")
@@ -572,7 +572,6 @@ def step2(rom, code_on):
                                    for n, ws in art_pals) + "    .long 0\n"
     data += "cells: " + "".join(f"    .word 0x{a:X}, 0x{v:X}\n" for a, v in cells) + "    .word 0\n"
 
-    held = lambda b: b      # (all from the vblank: no interrupts to hold off)
     put = lambda addr, val: f"    move.w {addr},(%a4)\n    move.w {val},2(%a4)\n"
     sx, sy = STICK_AT
     code = rom.place_code(f"""
@@ -1046,7 +1045,7 @@ buttons_at: """ + "".join(f"    .word {x}, {y}\n" for x, y in BUTTONS_AT) + data
               why="sound queue: the ship's sound quieter in the 1P Plus how-to-play")
 
     # patch 100's HOLD label: written again at each hold (in the frame - it showed until our clear in the vblank,
-    # above the girl's hop; the user, 2026-11-30): in the 1P Plus how-to-play, written off screen (row 31)
+    # above the girl's hop): in the 1P Plus how-to-play, written off screen (row 31)
     old = bytes.fromhex("317C00200004" "30BC73A3")         # move.w #32,4(a0) ; move.w #0x73A3,(a0)
     at = rom.data.find(old)
     assert at > 0 and rom.data.find(old, at + 1) < 0
@@ -1064,8 +1063,6 @@ buttons_at: """ + "".join(f"    .word {x}, {y}\n" for x, y in BUTTONS_AT) + data
 def step3(rom, code_on):
     """The lesson level: its well, pieces, script and captions; rehearsals. Returns the scripts' table chooser."""
     import os
-    import importlib.util
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     glyph = {" ": 0x420, ",": 0xA90, ".": 0xA91, "?": 0xA92, "!": 0xA93, "'": 0xC0B}
     glyph.update({chr(65 + i): 0xA56 + i for i in range(10)})
     glyph.update({chr(75 + i): 0xA70 + i for i in range(16)})
@@ -1096,11 +1093,9 @@ def step3(rom, code_on):
         return "    .word " + ", ".join("0x%X" % w for w in ws) + "\n"
     script = lambda es: "    .word " + ", ".join("%d, 0x%02X%02X" % e for e in es) + ", 0, 0\n"
 
-    # the level: the user's well and pieces, the take's presses
+    # the level: its well and pieces, the take's presses
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    spec = importlib.util.spec_from_file_location("lesson_level", os.path.join(root, "tools", "lesson_level.py"))
-    ll = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(ll)
+    ll = load_tool("lesson_level.py")
     well_png = os.path.join(root, LESSON_WELL)
     grid = ll.read(well_png if os.path.exists(well_png) else os.path.join(root, LESSON_WELL_FALLBACK))
     names = next(l.split(":", 1)[1].split() for l in open(os.path.join(root, LESSON_TEXT)) if l.startswith("pieces:"))
@@ -1115,6 +1110,7 @@ def step3(rom, code_on):
     data += "level_script:\n" + script(entries)
     data += f"level_lists: .long 0x{porig[0]:X}, 0x{porig[1]:X}, 0x{porig[2]:X}, level_pieces\n"
     data += f"level_scripts: .long 0x{orig[0]:X}, 0x{orig[1]:X}, 0x{orig[2]:X}, level_script\n"
+    below = 0                                    # lines the caption before took (for a "+" cue under it)
     for i, (_, text) in enumerate(CUES):
         if text.startswith("+"):                 # under the one before (a blank line between)
             below = len(CUES[i - 1][1].lstrip("+").split("/")) + 1 + (below if CUES[i - 1][1].startswith("+") else 0)
@@ -1302,7 +1298,7 @@ def controls_art(rom, made, stick, arrows, buttons, boy, girl):
         os.makedirs(art, exist_ok=True)
         for name, (rows, fw, fh) in sets.items():
             if os.path.exists(os.path.join(art, name + ".png")):
-                continue                         # (never over the user's)
+                continue                         # (never over a drawn one)
             img = [[((0, 0, 0), 0)] * (16 * fw * len(rows[0])) for _ in range(16 * fh * len(rows))]
             for ry, row in enumerate(rows):
                 for fx, frame in enumerate(row):

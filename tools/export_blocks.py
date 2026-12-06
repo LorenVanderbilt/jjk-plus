@@ -124,7 +124,6 @@ def main():
         a, b = scaled(px, colours, 2), scaled(shrink(px, KEEP_10_ROWS, KEEP_10), colours, 2)
         pic = [a[y] + [(20, 20, 20)] * 4 + (b[y] if y < len(b) else [(20, 20, 20)] * 20) for y in range(32)]
         row_px.append(pic)
-    per = len(row_px[0][0]) + 8
     for y in range(32):
         line = sum((pic[y] + [(20, 20, 20)] * 8 for pic in row_px), [])
         sheet.append((line + [(20, 20, 20)] * width)[:width] if len(line) < width else line[:width])

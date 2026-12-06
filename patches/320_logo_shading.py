@@ -1,20 +1,21 @@
 NAME = "logo-shading"
-DESCRIPTION = "Home console (AES): the Joy Joy Kid title logo shaded - balloon letters (a soft shine, shaded edges)"
+DESCRIPTION = "the Joy Joy Kid title logo shaded - balloon letters (a soft shine, shaded edges)"
+from patchlib import jsr
 
-# The user (2026-11-03, from mock-ups: style "B", soft gloss + bevel): the logo's flat red / yellow / magenta letters
+# Balloon letters (a soft gloss and bevel): the logo's flat red / yellow / magenta letters
 # get a soft shine just inside the top of each stroke and a darker bottom and right edge - balloon letters.
 # The finished logo is picture 80 (14 x 11 tiles, palettes 0xA1-0xA3), drawn by the picture routine (0x8EBA) once
 # its palettes are loaded. On the AES the routine now draws a copy of it with shaded tiles instead (the arcade's
 # Japanese logo is left as it was). The shades are the palettes' own where they have them (the darker ones, used by
-# the letters' edges, and the red's soft red, made brighter); a light yellow and a light magenta are new, in slots freed in these tiles
-# (a colour used by a few pixels, drawn with its nearest twin instead), written when the logo is drawn.
-# The user (after seeing it): the shading comes in as the star lands, a little before the finished logo. The logo
-# builds up from three pictures - 70 (the yellow "Joy", sprites 0x096 on), 71 (the red "Joy", 0x0AA on), 72 ("Kid",
-# 0x082 on) - then the star flies in (pictures 73-79, sprites 0x0BE-0x0C1), and after a flash the finished logo.
-# On the AES, when the star's sparkle is part way (picture 77 - the user's pick: LANDED): the new colours are
-# written and the three letter pictures' tiles are replaced by shaded copies - shaded just as the finished logo is
-# where they lie on the screen (the same shade for each of their pixels as the finished logo's there), so they match
-# it; the star's pictures from then on are drawn from copies without the freed colours.
+# the letters' edges, and the red's soft red, made brighter); a light yellow and a light magenta are new, in slots freed
+# in these tiles (a colour used by a few pixels, drawn with its nearest twin instead), written when the logo is drawn.
+# The shading comes in as the star lands, a little before the finished logo. The logo builds
+# up from three pictures - 70 (the yellow "Joy", sprites 0x096 on), 71 (the red "Joy", 0x0AA on), 72 ("Kid", 0x082 on) -
+# then the star flies in (pictures 73-79, sprites 0x0BE-0x0C1), and after a flash the finished logo. On the AES, when
+# the star's sparkle is part way (picture 77, as the star lands): the new colours are written and the three letter
+# pictures' tiles are replaced by shaded copies - shaded just as the finished logo is where they lie on the screen (the
+# same shade for each of their pixels as the finished logo's there), so they match it; the star's pictures from then on
+# are drawn from copies without the freed colours.
 FILLS = {(0xA1, 4): "red", (0xA1, 8): "yellow", (0xA2, 8): "yellow", (0xA2, 12): "magenta", (0xA3, 12): "magenta"}
 # by palette and letter colour: (the shine, the shade)
 SHADES = {0xA1: {"red": (9, 3), "yellow": (1, 7)},
@@ -22,14 +23,14 @@ SHADES = {0xA1: {"red": (9, 3), "yellow": (1, 7)},
           0xA3: {"magenta": (2, 10)}}
 FREED = {0xA1: {1: 2}, 0xA2: {6: 5}, 0xA3: {2: 15}}   # colour -> its stand-in (0xA3's 2 and 15: one colour)
 # light yellow, light magenta, and the red's own soft red (9, only the red letters' - their shine) made a little
-# brighter (the user; freeing a colour for it darkened the yellow "Joy"'s soft edges, which use it a lot)
+# brighter (freeing a colour for it darkened the yellow "Joy"'s soft edges, which use it a lot)
 NEW = {(0xA1, 1): 0x7FF9, (0xA2, 6): 0x7FF9, (0xA2, 4): 0x7F8F, (0xA3, 2): 0x7F8F, (0xA1, 9): 0x7F76}
 SHINE = 2                       # the shine: this many pixels just inside a stroke's top
 EDGE = 2                        # the shade: this many pixels along a stroke's bottom and right
 PICTURES = 0x1BB0A              # the picture table (long pointers): columns - 1, rows - 1, then (tile, attr) a column
 LOGO = 80
 LANDED = 77                     # when the shading comes in: a star picture (it lands at 75, frame 186; 76-79 its
-                                # sparkle - 77 at frame 193, the user's pick: a few frames before 79's)
+                                # sparkle - 77 at frame 193, a few frames before 79's)
 STARS = range(LANDED, 80)           # the star's pictures from then on: drawn without the freed colours
 FINISHED_AT = (48, 16)          # the finished logo's place on the screen (sprite 0x082 on)
 # the letter pictures: (picture, its first sprite, its place on the screen, art pixels a screen pixel - the yellow
@@ -37,11 +38,10 @@ FINISHED_AT = (48, 16)          # the finished logo's place on the screen (sprit
 LETTERS = [(70, 0x096, (116, 64), 2), (71, 0x0AA, (48, 64), 1), (72, 0x082, (192, 16), 1)]
 PICTURE = 0x8EC0                # lsl.w #2,d0 ; movea.l (a0,d0.w),a0  (d0 = the picture; a0 = the table - the
                                 # lea before it is patch 210's hook)
-SYSTEM_MODE = 0x10FD82          # BIOS: 0 on the AES
+SYSTEM_MODE = 0x10FD82          # BIOS: 0 on the AES (the patches' checks: 0 on both since patch 590)
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
 
     looks = {}                                      # the finished logo's shading: screen (x, y) -> (letter, shine / shade / -)
 

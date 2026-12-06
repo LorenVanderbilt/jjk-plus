@@ -1,7 +1,8 @@
 NAME = "bonus-window"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the CLEAR BONUS window shows the CONTINUE scene's tower, not black"
+DESCRIPTION = "1 PLAYER PLUS - the CLEAR BONUS window shows the CONTINUE scene's tower, not black"
+from patchlib import jsr
 
-# The user (2026-11-03, from a mock-up; option 2): the window in the brick curtain after a floor (CLEAR BONUS) shows
+# The window in the brick curtain after a floor (CLEAR BONUS) shows
 # the dark tower of the CONTINUE scene instead of black, standing still. The window's black is a tall box of black
 # tiles (0x9FF; sprites 0x032-0x037, x 112) the game raises through the window from below, the big airship on its top;
 # above it there's nothing (black too). So while the bonus is counted (sub-mode 15):
@@ -12,7 +13,7 @@ DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the CLEAR BONUS window shows 
 # Put away when the count is over (the curtain's window is shut then) - and the ghost's sprites' tiles blanked again:
 # it draws only its rows 0-3, but shrunk to 10 px a block its chain shows a few rows more, blank before. From the
 # main loop (after the frame's game work), interrupts held off for each video write - nothing added to the vblank.
-# The user (2026-11-03, after seeing it): never black in the window, and no black round the big airship.
+# Never black in the window, and no black round the big airship:
 #  * The game keeps the curtain's window shut (black, in the curtain's own tiles - patch 140's table of its shut
 #    squares) while it slides in, opening it once the curtain is down, and shuts it again before it slides away:
 #    the shut squares now show the tower too, just as the sprites behind will (the curtain at rest: its top at y
@@ -42,7 +43,6 @@ AIRSHIP_BLACK = 15              # ...its black
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     pic = rom.u32(PICTURES + 4 * TOWER)
     cols, rows = rom.u16(pic) + 1, rom.u16(pic + 2) + 1
     assert (cols, rows) == (7, 16), "picture %d: %d x %d" % (TOWER, cols, rows)

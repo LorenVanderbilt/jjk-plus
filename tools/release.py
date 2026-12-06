@@ -89,7 +89,7 @@ POCKET_JSON = {                     # Mazamars312's Neo Geo core: a copy of its 
 MERGE_GAP = 32                      # patch runs closer than this are stored as one
 
 
-ABOUT = [   # what's new: the players' READMEs and the patch kit's. DRAFT - for the user to check and reword
+ABOUT = [   # what's new: the players' READMEs and the patch kit's. (the itch page's wording)
     "  It plays on the home console (AES) and on an arcade MVS. On the MVS, insert a coin (or set free play)",
     "  and press Start for the title menu; each game and continue uses a credit.",
     "",

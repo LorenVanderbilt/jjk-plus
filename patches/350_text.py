@@ -1,17 +1,17 @@
 NAME = "text"
-DESCRIPTION = "Home console (AES): the English story, how-to-play and gods' dialogue rewritten (the user's review)"
+DESCRIPTION = "the English story, how-to-play and gods' dialogue rewritten (the original game keeps SNK's: patch 590)"
+from patchlib import jsr
 
-# The user (2026-11-04, from the text review - text/*.csv, their DECISION column): the English story captions, the
-# how-to-play pages and the stage-end dialogue, rewritten. On the AES only: the game's English tables (story
-# 0x2DBE4, dialogue 0x2C86A, scene scripts 0x2C73A) are copied with the new lines, and the three places that pick
-# them (each a "lea table" for the English text) point the AES at the copies; the arcade keeps the original. The
-# Japanese text is never touched.
-# Their picks on the open points: Moon's line shortened to fit ("1a"); the Sun God's halfway speech gets a third box
-# ("2b") and says "how SHE fares" when the boy got there first, "how HE fares" for the girl; a hyphen drawn for
-# the font ("TUT-TUT"); the ending's seventh box one line shorter (THE TWO starts the next); full stops added; the
-# kids renamed ROD and AMY (their names are only in the story).
-# A "/" is a new line. Lines: dialogue 12 letters, 5 a box; story 36, 3; how-to 12, 6. Letters, digits, space and
-# . , ! ? ' - only.
+# From the text review (text/*.csv, the DECISION column): the English story captions, the
+# how-to-play pages and the stage-end dialogue, rewritten. On the AES (the MVS too since patch 590, which also keeps it
+# to 1P Plus and the story): the game's English tables (story 0x2DBE4, dialogue 0x2C86A, scene scripts 0x2C73A) are
+# copied with the new lines, and the three places that pick them (each a "lea table" for the English text) point the AES
+# at the copies; the arcade keeps the original. The Japanese text is never touched. The open points, as decided: Moon's
+# line shortened to fit ("1a"); the Sun God's halfway speech gets a third box ("2b") and says "how SHE fares" when the
+# boy got there first, "how HE fares" for the girl; a hyphen drawn for the font ("TUT-TUT"); the ending's seventh box
+# one line shorter (THE TWO starts the next); full stops added; the kids renamed ROD and AMY (their names are only in
+# the story). A "/" is a new line. Lines: dialogue 12 letters, 5 a box; story 36, 3; how-to 12, 6. Letters, digits,
+# space and . , ! ? ' - only.
 STORY = {
     0: "A LONG, LONG TIME AGO...",
     1: "THERE WAS A VILLAGE OF MEN AND A / VILLAGE OF WOMEN. THE TWO VILLAGES / HAD BEEN AT WAR FOR A LONG TIME.",
@@ -104,11 +104,10 @@ STORY_TABLE, STORY_LEA = 0x2DBE4, 0x8FA2         # lea 0x2DBE4,%a0 (English)
 LINES = 68                                       # the English dialogue's
 SCRIPT_COUNT, STORY_COUNT = 13, 13
 SPACE = 0x420
-SYSTEM_MODE = 0x10FD82                           # BIOS: 0 on the AES
+SYSTEM_MODE = 0x10FD82                           # BIOS: 0 on the AES (the patches' checks: 0 on both since patch 590)
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     lea = lambda table, reg: bytes.fromhex("41F9" if reg == "a0" else "43F9") + table.to_bytes(4, "big")
 
     free = rom.free_fix_tiles                    # the hyphen: a top and bottom fix tile (the font's: n, n + 0x10)

@@ -1,11 +1,12 @@
-NAME = "big-blocks-prototype"
-DESCRIPTION = "PROTOTYPE (AES 1 PLAYER PLUS): 10 px blocks - a bigger well, to try the feel"
+NAME = "big-blocks"
+DESCRIPTION = "1 PLAYER PLUS - 10 px blocks in a bigger well"
+from patchlib import jsr
 
-# A rough prototype to feel a bigger well in play (TODO 5's "10 px blocks" upgrade) - not the finished thing:
-# the blocks, the falling piece and the balloon's place drawn at 10 px a cell instead of 8 (the well 120 x 200 px,
-# 20 rows visible), centred. The stone frame (with its NEXT window) is hidden - its opening is 8 px cells wide -
-# and NEXT goes to the right-hand panel; the brick wall behind stays (128 px wide). Effects and other objects in
-# the well may sit oddly; the screens between floors are left as in step 2.
+# The bigger well (started as a prototype to try the feel; later patches finish it): the blocks, the falling piece and
+# the balloon's place drawn at 10 px a cell instead of 8 (the well 120 x 200 px, 20 rows visible), centred. The stone
+# frame (with its NEXT window) is hidden - its opening is 8 px cells wide - and NEXT goes to the right-hand panel; the
+# brick wall behind stays (128 px wide). Effects and other objects in the well may sit oddly; the screens between floors
+# are left as in step 2.
 ENABLED = True
 CELL = 10                       # pixels a block (the original 8)
 GRID_X = 160 - 6 * CELL         # the well's left edge (centred)
@@ -33,7 +34,7 @@ PANEL_SPRITE = 0x00A            # P2's wall sprites (0x00A-0x00D: unused - P2 ca
 PANEL_MOVED = 0x10C03B          # spare RAM: the panel's art is drawn on PANEL_SPRITE (cleared between floors)
 RIGHT_PANEL_X = 228
 
-# Layout A (the user's pick, 2026-10-31): a frame built for the 10 px well from the original's art - its stone side
+# The frame: one built for the 10 px well from the original's art - its stone side
 # columns (8 px) at x 92-99 / 220-227, its decorated band across the top (12 of its 16 rows, y 0-11) and its ledge
 # along the bottom (y 212-223) - with the side panels and pillars 4 px further out to make room (patch 110 places
 # them at 16 / 32 / 224 / 288; here 12 / 28 / 228 / 292), and the stage's wall picture stretched to fill the well
@@ -56,7 +57,7 @@ STAGE = 0x100907                # P1's stage, 0-5 (the player's +775)
 WALL_ART = "art/well_walls/stage%d.png"
 WALL_AT = (4, 12)
 
-# The well's bottom half (2026-11-01: the bottom row was cut 4 px short). One sprite can't show more than 256 lines
+# The well's bottom half (without this the bottom row is cut 4 px short). One sprite can't show more than 256 lines
 # of its own column: shrunk to 10 px, its 32 rows want 320, so the last 4 lines of row 25 (and everything after)
 # came out as a repeat of row 6. So while P1 plays a floor, the well is split in two: rows 0-15 stay on the blocks'
 # chain (now 160 lines tall), rows 16-31 go to P2's blocks' chain (0x022-0x02D, unused - P2 can't play), placed
@@ -142,7 +143,6 @@ def frame_pixels(rom):
 def apply(rom):
     if not ENABLED:
         return
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     shrink = ((CELL - 1) << 8) | (CELL * 16 - 1)
     top = TOP_ROW_Y - 6 * CELL                      # screen y of row 0
     gridy = ((496 - top) & 0x1FF) << 7

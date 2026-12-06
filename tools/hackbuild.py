@@ -23,7 +23,7 @@ SPRITE_FREE_START/END below - empty until a census proves some), rom.sprite_tile
 helpers - add_frame / replace_frame / frame_tiles - are Alpha Denshi's sprite format; Puzzled is SNK's and draws
 its own way: they stay off (FRAME_TABLE None) until its format is found and they're rewritten for it.)
 """
-import argparse, glob, hashlib, importlib.util, os, shutil, subprocess, sys, tempfile, zipfile, zlib
+import argparse, glob, hashlib, importlib.util, os, shutil, subprocess, tempfile, zipfile, zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAME = "joyjoy"                     # MAME's name for the set (and the software list's)
@@ -37,10 +37,10 @@ P1_NAME = "021-p1.p1"
 S1_NAME = "021-s1.s1"
 M1_NAME = "021-m1.m1"   # the sound driver's Z80 ROM (its 0x0000-0xFFFF as the Z80 sees it, banks aside)
 C_NAMES = ["021-c1.c1", "021-c2.c2"]   # one pair: sprite tiles 0-0x1FFF
-# The AES set's C ROMs are bigger (the user, 2026-11-04: room for new art - the BackBit flash cart takes it): each
+# The AES set's C ROMs are bigger (room for new art - the BackBit flash cart takes it): each
 # grows to AES_C_SIZE, adding blank tiles 0x2000-0x3FFF after the pool file's (handed out last, so nothing that was
-# placed before moves). The MVS set keeps the original size (MAME's joyjoy driver insists on it); its game never
-# shows the AES-only art.
+# placed before moves). build/roms keeps the original size (MAME's joyjoy driver insists on it), so it lacks the
+# new art: the MVS plays the AES set too (./run.sh --mvs, and every release package).
 AES_C_SIZE = 0x100000
 # The program ROM (0x80000) ends in ~318 KB of unused 0xFF bytes after 0x3051D; new code goes here.
 FREE_START = 0x30600

@@ -1,19 +1,20 @@
 NAME = "big-vehicle"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the kids' balloon / airship in the well drawn 24 x 24"
+DESCRIPTION = "1 PLAYER PLUS - the kids' balloon / airship in the well drawn 24 x 24"
+from patchlib import jsr, load_tool
 
-# The user (2026-11-02): the balloon / airship in the well was too small for the bigger well; their pick, 24 x 24,
-# redrawn by them in art/balloon/*_24.png (tools/export_balloon.py).
+# The balloon / airship in the well was too small for the bigger well: here it's 24 x 24, redrawn in
+# art/balloon/*_24.png (tools/export_balloon.py).
 # The game draws it as object 2's sprite (record 0x10E100, sprite 0x046): one 16 x 16 tile - 0x93 (Am's balloon,
 # palette 0x22) or 0x94 / 0x95 (Rad's airship, palette 0x23, taking turns) - its (tile, attr) list at record + 0x20
 # (columns - 1, rows - 1, then (tile, attr) column by column), sent to the video chip in the vblank by 0x14FA.
 # In a 1 PLAYER PLUS game, each time the game puts one of those tiles there, the list becomes 2 x 2 tiles of the new
 # art (the attr kept, so the flashes still flash); the picture is moved up / left so it's centred where the small
 # one was, and the sprite beside it (0x047, the object's own) is chained on. The original game keeps the small one.
-# The balloon's colour 12 (a brown nothing used) becomes the user's dark blue while 1 PLAYER PLUS draws it.
+# The balloon's colour 12 (a brown nothing used) becomes a dark blue while 1 PLAYER PLUS draws it.
 OFFSET_X = 4                    # pixels the 24 x 24 picture goes left of the small one's corner (4 = centred)
 OFFSET_Y = 4                    # pixels it goes up (4 = centred)
 ART = "art/balloon/%s_24.png"
-# Its hitbox's sides (the user, 2026-11-02: overlapping the blocks less). In the game's units - a block is 8 - from
+# Its hitbox's sides (so it overlaps the blocks less). In the game's units - a block is 8 - from
 # its x: the original's 5 and 10 (6 wide); 4 and 11 is a whole block, the most that still fits up one-block gaps (it
 # goes up and down by one point in the middle, 8, and only turns round when a side's inside a block). In 1 PLAYER PLUS.
 SIDE_LEFT = 4
@@ -30,15 +31,10 @@ OLD_COLOUR_12 = 0x3951
 
 
 def apply(rom):
-    import importlib.util
     import os
-    from png_tiles import read_indices, rgb_to_neo
+    from png_tiles import read_indices
     here = os.path.dirname(os.path.abspath(__file__))
-    spec = importlib.util.spec_from_file_location("export_balloon", os.path.join(os.path.dirname(here), "tools",
-                                                                                  "export_balloon.py"))
-    eb = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(eb)
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    eb = load_tool("export_balloon.py")
 
     # the art: each 24 x 24 picture in the top left of a 32 x 32 square, as 4 tiles (left column, then right)
     table = []

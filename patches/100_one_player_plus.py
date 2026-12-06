@@ -1,16 +1,17 @@
 NAME = "one-player-plus"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS on the title menu - new controls (rotate both ways, hold, hard drop)"
+DESCRIPTION = "1 PLAYER PLUS on the title menu - new controls (rotate both ways, hold, hard drop)"
 
-# Step 1 of 1 Player Plus (TODO 5): the mode on the title menu and its controls, in the original screen layout.
-# Buttons (the user, 2026-10-26):  A / B rotate (one way each)   C hold   D the L-BALL   Up hard drop
-#                                  Down faster drop (as before)  Start pause (patch 060)
-# Where the held piece shows, for now: the right-hand panel (P2's side - P2 can't join a 1 PLAYER PLUS game), at
-# P2's NEXT spot, with HOLD written above it.
+# Step 1 of 1 Player Plus: the mode on the title menu and its controls, in the original screen layout.
+# Buttons:  A / B rotate (one way each)   C hold   D the L-BALL   Up hard drop
+#           Down faster drop (as before)  Start pause (patch 060)
+# Where the held piece shows here (patch 170 moves it to the HOLD frame): the right-hand panel (P2's side - P2 can't
+# join a 1 PLAYER PLUS game), at P2's NEXT spot, with HOLD written above it.
 MENU_ROW, MENU_COLUMN = 24, 13          # the title menu's first line (patch 040's place; three lines now)
 HOLD_X, HOLD_Y = 232, 32                # the held piece's sprite (pixels: left, top)
 HOLD_LABEL_ROW, HOLD_LABEL_COLUMN = 3, 29
 
-# How it works (AES only; the in-play changes only for P1 in a game started from 1 PLAYER PLUS):
+# How it works (AES only, and the MVS since patch 590; the in-play changes only for P1 in a game started from 1 PLAYER
+# PLUS):
 #  * Title menu: patch 080's menu (ORIGINAL GAME / OPTIONS) runs behind this one - this one runs the main menu
 #    itself (three lines) and hands the OPTIONS screen (and the closed menu) to 080's code. PENDING 2 ("back from
 #    OPTIONS") opens it on the OPTIONS line, now the third.
@@ -51,16 +52,13 @@ BACKWARDS = 0x10C039            # 1 = this rotation is B's
 HOLD_SPRITE = 0x170
 HOLD_ENTRY = 0x10E880
 
-import importlib.util, os
-_spec = importlib.util.spec_from_file_location("p040", os.path.join(os.path.dirname(__file__), "040_title_menu.py"))
-p040 = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(p040)
+from patchlib import jsr, load_patch
+p040 = load_patch("040_title_menu.py")
 
 
 def apply(rom):
     m = p040
     at = lambda row, col: 0x7000 + col * 32 + row
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     sound = lambda n: ("    movem.l %%d1/%%a0,-(%%sp)\n    move.b #0x%X,0x%X\n    jsr 0x%X\n"
                        "    movem.l (%%sp)+,%%d1/%%a0\n" % (n, m.SOUND_COMMAND, m.QUEUE_SOUND)) if n else ""
     # in play: only P1, only in a 1 PLAYER PLUS game (not the attract demo)

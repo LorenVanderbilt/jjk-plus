@@ -23,7 +23,7 @@ sys.path.insert(0, HERE)
 import hackbuild as h  # noqa: E402
 from png_tiles import read_indices, write_indexed, write_rgb  # noqa: E402
 
-spec = importlib.util.spec_from_file_location("big_blocks", os.path.join(ROOT, "patches", "130_big_blocks_prototype.py"))
+spec = importlib.util.spec_from_file_location("big_blocks", os.path.join(ROOT, "patches", "130_big_blocks.py"))
 bb = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bb)
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write art/god_floors/: each god's scene (and test) pictures, 12 px wider each side, for the user to paint the sides
+"""Write art/god_floors/: each god's scene (and test) pictures, 12 px wider each side, with the sides to paint
 (patches/430_god_floor_edges.py reads them back). For every god in GODS: plays its save in MAME (headless) to sub-mode
 16 and dumps the two picture chains (tools/god_floors_dump.lua), then writes
 
@@ -11,7 +11,7 @@
 
 Each layer picture is 136 x 224 (the 128 px picture with 4 px each side), see-through where the layer has nothing;
 the original's dark edge strip (8 px inside each edge tile) is cleared - paint the 12 px each side. A god's files that
-are already there are left alone (they may hold the user's painting) unless --force; --only NAME does one god.
+are already there are left alone (they may hold painting) unless --force; --only NAME does one god.
 
     python3 tools/export_god_floors.py [--force] [--only mercury]
 """
@@ -121,7 +121,7 @@ def ref(save, n, frame, path):
 def add_columns(rom, name, save, test):
     """--columns: each layout row gets all 8 columns' tile words ("cols") and their palettes, from the dump (made
     if it isn't in build/god_floors) at the row's chain_row - the pictures are left alone (patch 470 uses these for
-    the user's painting inside the edges). Prints, per picture, the squares that differ from the game's tiles."""
+    the painting inside the edges). Prints, per picture, the squares that differ from the game's tiles."""
     layout_path = os.path.join(ART, name + "_layout.json")
     layout = json.load(open(layout_path))
     txt = os.path.join(OUT, save + ".txt")

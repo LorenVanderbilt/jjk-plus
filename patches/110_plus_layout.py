@@ -1,7 +1,8 @@
 NAME = "plus-layout"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS gets its own screen - the well centred, the score panel on the left"
+DESCRIPTION = "1 PLAYER PLUS gets its own screen - the well centred, the score panel on the left"
+from patchlib import jsr
 
-# Step 2 of 1 Player Plus (TODO 5, layout 3 - the user's pick): during a 1 PLAYER PLUS game the screen is
+# Step 2 of 1 Player Plus: during a 1 PLAYER PLUS game the screen is
 #   | pillar | score panel | P1's well, centred | a second panel (NEXT / HOLD later) | pillar |
 # built from the game's own art, moved: P1's well (its frame, wall, blocks, piece, NEXT, balloon, effects and text)
 # right, the score panel left, P2's frame split into the two outer pillars, and the panel art drawn a second time.
@@ -22,10 +23,8 @@ RIGHT_PANEL_X = 224
 #    way (B = L-BALL, no HOLD label); it comes back when the game starts (top mode 2).
 #  * the text queue (0x1432) and the well's fade fill (0x27C4, written straight to the fix layer): P1's columns
 #    1-15 move right 11, the panel's 16-23 left 12; P2's (24-38 - PUSH START BUTTON) go to row 31, off screen.
-SYSTEM_MODE = 0x10FD82
 USER_MODE = 0x10FDAF
 TOP_MODE = 0x100546
-P1_SUB = 0x10066C
 PLUS = 0x10C036                 # patch 100's flag
 PLUS_ASIDE = 0x10C03A           # spare RAM: PLUS set aside while the how-to-play runs (top mode 1)
 LIST = 0x136A                   # lea 0x100100,a2 (the set-up list's run)
@@ -41,7 +40,6 @@ PANEL = 0x13D                   # the score panel chain, 4 sprites
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     well, panel = (WELL_SHIFT << 7) & 0xFFFF, (PANEL_SHIFT << 7) & 0xFFFF
     assert WELL_SHIFT % 8 == 0 and PANEL_SHIFT % 8 == 0
     wcols, pcols = WELL_SHIFT // 8 * 32, -PANEL_SHIFT // 8 * 32

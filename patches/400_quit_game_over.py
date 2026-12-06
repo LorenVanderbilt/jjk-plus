@@ -1,7 +1,8 @@
 NAME = "quit-game-over"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - quitting from the pause menu: the floor's objects stay put at GAME OVER"
+DESCRIPTION = "1 PLAYER PLUS - quitting from the pause menu: the floor's objects stay put at GAME OVER"
+from patchlib import jsr
 
-# The user (2026-11-05, on real hardware): TITLE in the pause menu (patch 200: P1's sub-mode 24, GAME OVER, then the
+# Seen on real hardware: TITLE in the pause menu (patch 200: P1's sub-mode 24, GAME OVER, then the
 # title) - at GAME OVER the blocks looked a little scrambled. Losing a floor goes 17 (the grey-out) ... 23 first, and
 # the floor is gone by then; quitting goes from play (12) straight to 24 with the floor still up, and the floor's
 # objects (the steel blocks' red lights, the poles' electricity, the airship) left the 10 px spacing (patch 130 uses
@@ -9,17 +10,16 @@ DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - quitting from the pause menu:
 # Here: while the game is at 24 having come straight from 12, the objects keep the floor's spacing - 130's test
 # ("objects on the 10 px grid?", which reads patch 290's copy of the sub-mode) reads its own copy instead, set in the
 # main loop (12 after a quit): nothing added to the vblank, where the objects are drawn.
-# And (the user, floor 2's gold row): patch 290 tidies GAME OVER's tower scene (21-24) - the blocks' chain cut after
+# And (floor 2's gold row): patch 290 tidies GAME OVER's tower scene (21-24) - the blocks' chain cut after
 # column 7 and its column 0 blanked, the small next pieces put away. After a quit the floor's blocks are still on
 # that chain: the leftmost gold block turned to junk (the blank tile, animated) and the right-hand ones vanished.
-# After a quit, 290's scene check says "not the scene". And (the user, 1-2): NEXT's piece jumped to the right-hand
+# After a quit, 290's scene check says "not the scene". And (floor 1-2): NEXT's piece jumped to the right-hand
 # panel (the HUD's NEXT / HOLD read 290's copy of the sub-mode too): after a quit that copy says "play" as well - the
 # floor stays at GAME OVER just as it was (NEXT, HOLD, the small next pieces).
 FRAME_WORK = 0x126A             # jsr <patch 290's> (the main loop: the frame's game work)
 P1_SUB = 0x10066C
 PLAY, GAME_OVER = 12, 24
 PLUS = 0x10C036
-P1_RECORDS_END = 0x10E480       # P1's object records (as 130's test)
 QUIT = 0x10C06A                 # spare RAM: 1 = at GAME OVER straight from play (quit from the pause menu)
 LAST_SUB = 0x10C06B             # spare RAM: P1's sub-mode last frame
 SUB_OBJECTS = 0x10C06C          # spare RAM: the sub-mode as the objects' test sees it
@@ -28,7 +28,6 @@ SCENE_FIRST = 21                # patch 290's scene check: cmp.b #21,P1_SUB ; bl
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
 
     # patch 130's objects' x and y: both call its test, found by the call before it (tst.b PLUS ; beq.w +12 ; jsr)
     lead = bytes.fromhex("4A39") + PLUS.to_bytes(4, "big") + bytes.fromhex("6700000C4EB9")

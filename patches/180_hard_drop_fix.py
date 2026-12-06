@@ -1,10 +1,11 @@
 NAME = "hard-drop-fix"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - a hard drop told apart from a normal landing (no second landing sound)"
+DESCRIPTION = "1 PLAYER PLUS - a hard drop told apart from a normal landing (no second landing sound)"
+from patchlib import jsr
 
 # Patches 120 (the hard drop's landing sound) and 160 (the lock reset) took "+0x71 = 1 with this frame's speed
 # +0x44 = 0x100" for a hard drop (what patch 100's Up sets). But floors whose normal fall speed is 0x100 have that
 # too, on the last frame of every landed piece's wait: the landing sound played a second time as the piece locked
-# (the user's save plus_double_sound), and the lock reset could be skipped on such a frame.
+# (save plus_double_sound), and the lock reset could be skipped on such a frame.
 # A hard drop goes from falling (+0x71 = 0) straight to locking (1) within one frame; the wait counting down never
 # does. So: patch 120's step now also asks that +0x71 was 0 before the frame's move (replaced here, the same
 # sounds), and patch 160 tells a hard drop by +0x71 = 1 alone (one frame of the count lost to it - nothing).
@@ -19,7 +20,6 @@ NEW_TEST = bytes.fromhex("0C2E00010071" "6700")
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     assert rom.u16(MOVE_STEP) == 0x4EB9
     step120 = rom.u32(MOVE_STEP + 2)
     assert rom.u16(step120) == 0x4EB9, "patch 120's step not found"

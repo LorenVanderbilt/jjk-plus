@@ -1,7 +1,7 @@
 NAME = "plus-no-swap-screen"
-DESCRIPTION = "Home console (AES), 1 PLAYER PLUS: no character select at the halfway swap - straight on to the next stage"
+DESCRIPTION = "1 PLAYER PLUS - no character select at the halfway swap - straight on to the next stage"
 
-# The user (2026-11-04): after the Sun God's halfway speech, the game puts the character select up with the other
+# After the Sun God's halfway speech, the game puts the character select up with the other
 # kid already picked (it confirms itself after 96 frames) - not needed in 1 PLAYER PLUS. Between floors (0x2614)
 # the game starts a new stage with sub-mode 5 (0x1C80: the tower map, the brick collapse); at level 60 (the swap -
 # the kid was swapped at 0x613C) it goes to the character select first (0x264C: sub-mode 3, part way, 0x1B2E).
@@ -9,7 +9,7 @@ DESCRIPTION = "Home console (AES), 1 PLAYER PLUS: no character select at the hal
 SWAP_CHECK = 0x2642             # cmpi.b #60,774(a6) ; bne.w 0x2662  (else: the character select, 0x264C)
 NOT_SWAP = 0x2662               # level 120? (else a new stage)
 SWAP = 0x264C
-SYSTEM_MODE = 0x10FD82          # BIOS: 0 on the AES
+SYSTEM_MODE = 0x10FD82          # BIOS: 0 on the AES (the patches' checks: 0 on both since patch 590)
 PLUS = 0x10C036                 # patch 100's: 1 = this game is 1 PLAYER PLUS
 
 

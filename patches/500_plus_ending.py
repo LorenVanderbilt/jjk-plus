@@ -1,9 +1,11 @@
 NAME = "plus-ending"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the ending keeps the new layout (as the gods' scenes do)"
+DESCRIPTION = "1 PLAYER PLUS - the ending keeps the new layout (as the gods' scenes do)"
 
-# The user (2026-11-22, saves plus_ending / plus_ending_tower): in 1 PLAYER PLUS the ending's own part (P1 sub-mode 26:
+from patchlib import jmp, jsr
+
+# Saves plus_ending / plus_ending_tower: in 1 PLAYER PLUS the ending's own part (P1 sub-mode 26:
 # the tower, the credits, the sky, the desert, THE END) went back to the original's layout - the old score panel,
-# the old stone frame round the 96 px pictures. The user: the side panels as in the gods' scenes. So in sub-mode 26:
+# the old stone frame round the 96 px pictures. Here: the side panels as in the gods' scenes. So in sub-mode 26:
 #  * patch 290's copy of the sub-mode for patch 130's frame says 12 (a floor): the frame and patch 170's HUD stay up;
 #    the small next pieces are put away; the score panel's chain shown, the new frame's stone columns hidden (0 tall)
 #    - all as patch 430 does through a god's scene (sub-mode 16);
@@ -42,8 +44,6 @@ DRAW = 0x8EC0                   # (a0 = a table: d0 the picture in it)
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
-    jmp = lambda a: bytes.fromhex("4EF9") + a.to_bytes(4, "big")
     gate = f"""
     tst.b 0x{SYSTEM_MODE:X}
     bne.w 9f

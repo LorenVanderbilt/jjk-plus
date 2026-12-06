@@ -1,7 +1,8 @@
 NAME = "game-over-layout"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - losing a floor keeps the new layout (the grey-out, CONTINUE, GAME OVER)"
+DESCRIPTION = "1 PLAYER PLUS - losing a floor keeps the new layout (the grey-out, CONTINUE, GAME OVER)"
+from patchlib import jsr
 
-# The user (2026-11-03, save plus_lose): losing a floor, once the pieces had turned grey the screen went back to the
+# Losing a floor (save plus_lose), once the pieces had turned grey the screen went back to the
 # original's layout - its small well and stone frame, and the old score panel in the upper left box. Patches 130
 # (the bigger well, its frame) and 170 (the HUD) are on only while P1's sub-mode is a floor's (5-15, 8-14, ...);
 # losing is 17 (the grey-out), 18 (a frame), then 21-22 (CONTINUE), 23 (GAME OVER), 24 (the save screen). Their
@@ -14,7 +15,7 @@ DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - losing a floor keeps the new 
 # and the tower's edges tidied. The scene's tower is drawn on the blocks' chain (0x012-0x01D, full size, its columns
 # 0-6): its other columns still held old blocks, which showed at the bigger well's right edge - the chain is cut
 # after column 6 (0 tall from there; joined again after the scene); and its column 0 is an edge strip (light brown)
-# the original's frame mostly hides, here in the well's left side - blanked (the user: the same as the right side).
+# the original's frame mostly hides, here in the well's left side - blanked, to match the right side.
 # Done from the main loop, interrupts held off for each write. (Moving the tower to centre it was tried: the
 # CONTINUE text and the kid stay where they are, so it looked worse.)
 AS_FLOOR = {17: 12, 18: 12, 19: 12, 20: 12}
@@ -37,7 +38,6 @@ CHECKS = [(25, "6700001A"), (5, "65000016"), (15, "6200000A"), (11, "65000014"),
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     sub = P1_SUB.to_bytes(4, "big")
     found = []
     for n, after in sorted(set(CHECKS)):

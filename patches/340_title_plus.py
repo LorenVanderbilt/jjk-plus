@@ -1,7 +1,8 @@
 NAME = "title-plus"
-DESCRIPTION = "Home console (AES): \"Plus\" floats up under the title logo and bumps to a stop under \"Kid\", like a balloon"
+DESCRIPTION = "\"Plus\" floats up under the title logo and bumps to a stop under \"Kid\", like a balloon"
+from patchlib import jsr
 
-# The user (2026-11-03, from mock-ups; their own art, art/plus/plus_title.png): once the logo is up, "Plus" in
+# Once the logo is up (art: art/plus/plus_title.png), "Plus" in
 # the logo's balloon style floats up from the bottom of the screen, bumps against the underside of "Kid" a few
 # times, each bounce smaller (a let-go balloon on the ceiling), and settles there, tucked a little behind Kid's
 # shadow. The knobs (screen pixels, frames - 60 a second):
@@ -16,15 +17,15 @@ TOP_SPEED = 3.4                 # its fastest (pixels a frame)
 BOUNCE = 0.28                   # how much speed a bump keeps (0 - 1: more = bigger bounces)
 STOP_SPEED = 0.05               # a bounce slower than this: it stays put
 ART = "art/plus/plus_title.png"
-# The user (after seeing it): it sets off earlier, during the logo's build-up.
+# It sets off earlier, during the logo's build-up.
 # On the title (attract steps START_STEP-9; not the OPTIONS screen, which clears the title), drawn from the set-up
-# list each frame (where the game writes the sprites): sprites 0x0D0-0x0D5 (free on the title - after the logo's, 0x082-0x0C2,
-# so it's in front of the letters: the user's pick), palette 0xF2 (not used on the title).
-# Each time the title comes up it floats up again; when the title goes, it's hidden.
+# list each frame (where the game writes the sprites): sprites 0x0D0-0x0D5 (free on the title - after the logo's,
+# 0x082-0x0C2, so it's in front of the letters), palette 0xF2 (not used on the title). Each time the title comes up it
+# floats up again; when the title goes, it's hidden.
 LIST = 0x136A                   # jsr <patch 260's list hook>
 SPRITE = 0x0D0
 PALETTE = 0xF2
-SYSTEM_MODE = 0x10FD82          # BIOS: 0 on the AES
+SYSTEM_MODE = 0x10FD82          # BIOS: 0 on the AES (the patches' checks: 0 on both since patch 590)
 TOP_MODE = 0x100546             # 0: the attract loop
 ATTRACT_STEP = 0x1006F0
 TITLE_STEP = 9
@@ -52,7 +53,6 @@ def apply(rom):
     import os
     from png_tiles import read_rgba, rgb_to_neo
     here = os.path.dirname(os.path.abspath(__file__))
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
 
     art = read_rgba(os.path.join(os.path.dirname(here), ART))
     h, w = len(art), len(art[0])

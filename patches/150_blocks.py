@@ -1,8 +1,9 @@
 NAME = "blocks"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS's coloured blocks redrawn for the 10 px well"
+DESCRIPTION = "1 PLAYER PLUS's coloured blocks redrawn for the 10 px well"
+from patchlib import jsr, load_tool
 
 # The seven coloured blocks (one per piece: I T L J S Z O) are all tile 0x91 in the original, coloured by palette.
-# In 1 PLAYER PLUS they're the user's art/blocks/block_X_10.png (tools/export_blocks.py): each 10 x 10 picture is
+# In 1 PLAYER PLUS they're art/blocks/block_X_10.png (tools/export_blocks.py): each 10 x 10 picture is
 # made a 16 x 16 tile that the 10 px shrink shows exactly (rows 0 1 2 4 6 8 9 10 12 14, columns 0 2 3 4 6 8 9 10 12 14
 # kept; the rows / columns in between copy the kept one before them). The original game keeps tile 0x91.
 # The coloured blocks the levels start with (cells 0x13-0x19, tile 0xFC, the same palettes) the same way, from
@@ -32,15 +33,10 @@ def tile16(px10):
 
 
 def apply(rom):
-    import importlib.util
     import os
     from png_tiles import read_indices
     here = os.path.dirname(os.path.abspath(__file__))
-    spec = importlib.util.spec_from_file_location("export_blocks", os.path.join(os.path.dirname(here), "tools",
-                                                                                 "export_blocks.py"))
-    eb = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(eb)
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    eb = load_tool("export_blocks.py")
 
     def load(art, what):
         found = []

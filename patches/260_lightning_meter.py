@@ -1,7 +1,8 @@
 NAME = "lightning-meter"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the LIGHTNING meter's beads, a spark when it's full, a flash on firing"
+DESCRIPTION = "1 PLAYER PLUS - the LIGHTNING meter's beads, a spark when it's full, a flash on firing"
+from patchlib import jsr, load_tool
 
-# The user (2026-11-03, from mock-ups): the meter fills with the original L-BALL bar's 12 beads (blue, yellow, red -
+# The meter fills with the original L-BALL bar's 12 beads (blue, yellow, red -
 # art/meter/beads.png, tools/export_meter.py), a step showing one more bead (patch 170's flat fill, shrunk to the
 # width, is drawn over each frame), its frame 2 px narrower so the beads fill it (no dark gap at the ends). When it's
 # full: a zig-zag bolt runs through the beads left to right, branches crackling off its head above and below; a rest;
@@ -44,16 +45,9 @@ OLD_FRAME_EDGES, NEW_FRAME_EDGES, GOLD, DARK = (4, 43), (5, 42), 7, 15
 
 
 def apply(rom):
-    import importlib.util
-    import os
     import random
     from png_tiles import read_indices
-    here = os.path.dirname(os.path.abspath(__file__))
-    spec = importlib.util.spec_from_file_location("export_meter", os.path.join(os.path.dirname(here), "tools",
-                                                                               "export_meter.py"))
-    em = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(em)
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    em = load_tool("export_meter.py")
     yfield = lambda y, h=1: (((496 - y) & 0x1FF) << 7) | h
     square = lambda px: [row + [0] * (16 - len(row)) for row in px] + [[0] * 16] * (16 - len(px))
     tile = lambda px, why: rom.add_sprite_tile(square(px), why=why, share=True) if any(any(r) for r in px) else 0

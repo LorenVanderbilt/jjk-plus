@@ -1,7 +1,9 @@
 NAME = "plus-character-select"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - a full-screen character select (the tower, the two ships), a stop-gap"
+DESCRIPTION = "1 PLAYER PLUS - a full-screen character select (the tower, the two ships), a stop-gap"
 
-# The user (2026-11-22, from a mock-up - a stop-gap until they redraw it): in 1 PLAYER PLUS the character select is a
+from patchlib import jsr
+
+# In 1 PLAYER PLUS (patch 590 replaces this with the select in the story's world) the character select is a
 # full-screen side view: sky, a strip of grass, the tower in the middle (the ending's, picture 110, its rock under the
 # grass), the boy's airship on the left and the girl's balloon on the right (the CLEAR BONUS window's, with the kid
 # aboard); the highlighted kid's name above their ship (ROD / AMY, the normal tall font) and their ship bobbing gently.
@@ -58,7 +60,6 @@ SWAP_PATTERN = "04410F000C410050"   # patch 300: sub.w #0xF00,d1 ; cmp.w #80,d1 
 def apply(rom):
     import math
     from png_tiles import rgb_to_neo
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
 
     # the sky and the grass: solid tiles in our palette (colour 1-12 the sky's rows, 13 the grass, 14 its edge)
     colours = [tuple(round(SKY_TOP[i] + (SKY_BOTTOM[i] - SKY_TOP[i]) * r / 11) for i in range(3)) for r in range(12)]

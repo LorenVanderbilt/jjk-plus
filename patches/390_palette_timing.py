@@ -1,8 +1,9 @@
 NAME = "palette-timing"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS's colour changes made between frames (no streaks on real hardware)"
+DESCRIPTION = "1 PLAYER PLUS's colour changes made between frames (no streaks on real hardware)"
+from patchlib import jsr
 
-# The user (2026-11-05, on a BackBit flash cart): in 1 PLAYER PLUS, 1-pixel-tall scrambled lines jumping about the
-# top third of the screen (not in MAME). On the real Neo Geo, writing a colour while the screen is drawn puts that
+# Seen on a BackBit flash cart: in 1 PLAYER PLUS, 1-pixel-tall scrambled lines jumping about the top third of the
+# screen (not in MAME). On the real Neo Geo, writing a colour while the screen is drawn puts that
 # colour on screen for a pixel or more (the CPU has priority over the video chip). The game's vblank work runs on
 # into the top of the picture (MAME lines 30-60, further on a busy frame), and three of our patches write colours
 # from it each frame:
@@ -28,8 +29,6 @@ PLUS = 0x10C036
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
-    jmp = lambda a: bytes.fromhex("4EF9") + a.to_bytes(4, "big")
 
     def find1(pat):                     # the one place in the patches' code with these bytes
         hits, at = [], rom.data.find(pat, 0x30600)

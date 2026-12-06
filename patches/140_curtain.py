@@ -1,5 +1,6 @@
 NAME = "curtain"
-DESCRIPTION = "PROTOTYPE (AES 1 PLAYER PLUS): the brick curtain between floors, the 10 px well's width, sliding with its frame"
+DESCRIPTION = "1 PLAYER PLUS - the brick curtain between floors, the 10 px well's width, sliding with its frame"
+from patchlib import jsr, load_patch
 
 # Between floors the original slides a brick curtain over the well (CLEAR BONUS shows in its window): it's rows 14-31
 # of the stone frame's sprites (0x12D-0x134, 128 px), so frame and curtain slide as one strip - the frame down and
@@ -32,16 +33,12 @@ PALETTE_73 = "0000 6322 2433 6544 1765 2976 7A98 6CBA 5EEC 7FFF 1562 5685 77A6 7
 
 
 def apply(rom):
-    import importlib.util
     import os
     from png_tiles import read_indices
     here = os.path.dirname(os.path.abspath(__file__))
-    spec = importlib.util.spec_from_file_location("big_blocks", os.path.join(here, "130_big_blocks_prototype.py"))
-    bb = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(bb)
+    bb = load_patch("130_big_blocks.py")
     if not bb.ENABLED:
         return
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
 
     # the curtain's tiles: 9 sprites x 18 rows of (tile, attr); each 16 x 16 square in palette 0x60 or 0x73
     pal60 = bb.wall_palette(0)

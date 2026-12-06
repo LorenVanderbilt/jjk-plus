@@ -1,7 +1,8 @@
 NAME = "plus-map-portrait"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the kid's portrait back on the tower map (still not in the NEXT box)"
+DESCRIPTION = "1 PLAYER PLUS - the kid's portrait back on the tower map (still not in the NEXT box)"
+from patchlib import jsr
 
-# The user (2026-11-04): the kid's portrait that patch 240 took out of the NEXT box belongs to the tower map - the
+# The kid's portrait that patch 240 took out of the NEXT box belongs to the tower map - the
 # original puts it in the map's top-left corner (object 1, 2 x 2 tiles from 0x166 / 0x168), where it stays while the
 # brick wall builds over the map (and ends up over the NEXT box). In 1 PLAYER PLUS it's shown while the map is up -
 # P1's sub-modes 6-7 (the map; at 8 the wall has covered it) - in the moved map's corner (objects already move with
@@ -12,7 +13,6 @@ MAP_SUBS = (6, 7)               # P1's sub-modes while the map is up
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     assert rom.u16(OBJECTS) == 0x4EB9
     hide = rom.u32(OBJECTS + 2)                     # patch 240's: jsr <patch 220's> first, then the portrait hidden
     assert rom.u16(hide) == 0x4EB9

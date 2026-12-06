@@ -1,7 +1,9 @@
 NAME = "piece-shadows"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - a soft drop shadow under the NEXT, queue and HOLD pieces"
+DESCRIPTION = "1 PLAYER PLUS - a soft drop shadow under the NEXT, queue and HOLD pieces"
 
-# The user (2026-11-22, mock-up "B"): the pieces in the NEXT and HOLD boxes get a slight drop shadow - 2 px down and
+from patchlib import jsr
+
+# The pieces in the NEXT and HOLD boxes get a slight drop shadow - 2 px down and
 # right, the panel's brown darkened. Each piece's sprites are copied every frame (main loop) to sprites drawn just
 # before them, 2 px down and right: the same tiles with SHADOW_PALETTE, whose 15 colours are all the shadow colour -
 # so any piece, style or size becomes a flat silhouette. The shadow sprites were never shown in any capture (and come
@@ -27,7 +29,6 @@ LIST = 0x136A
 
 def apply(rom):
     from png_tiles import rgb_to_neo
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     colour = rgb_to_neo(SHADOW)
     held = lambda body: "    move.w %sr,-(%sp)\n    ori.w #0x0700,%sr\n" + body + "    move.w (%sp)+,%sr\n"
     read = lambda a: held(f"    move.w {a},(%a4)\n    nop\n    nop\n    move.w 2(%a4),%d1\n")

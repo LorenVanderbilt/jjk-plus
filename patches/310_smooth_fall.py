@@ -1,7 +1,8 @@
 NAME = "smooth-fall"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the falling piece drawn at its exact height (smoother falling)"
+DESCRIPTION = "1 PLAYER PLUS - the falling piece drawn at its exact height (smoother falling)"
+from patchlib import jsr
 
-# The user (2026-11-03): are the blocks falling as smoothly as they can? The game keeps the falling piece's height
+# Smoother falling. The game keeps the falling piece's height
 # in 1/256ths of a pixel (P1 +0x3E whole pixels, +0x74 the fraction; it falls +0x44 a frame - 0x80 early on, half
 # a pixel) but draws whole pixels only, so slowly it moves on every other frame; and in 1 PLAYER PLUS a game pixel
 # is 1.25 on the screen (patch 130: y x 10 / 8, rounded down), so its steps there go 1, 1, 1, 2. Here the piece is
@@ -19,7 +20,6 @@ SMOOTH_OFF = 0x10C062           # spare RAM: 1 = drawn as before (the probe's sw
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     assert rom.u16(RUNNER_Y) == 0x4EB9
     prev = rom.u32(RUNNER_Y + 2)
     code = rom.place_code(

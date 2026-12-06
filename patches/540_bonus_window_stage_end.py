@@ -1,7 +1,9 @@
 NAME = "bonus-window-stage-end"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - a stage's last CLEAR BONUS: the window stays open, the tower drifts to the end"
+DESCRIPTION = "1 PLAYER PLUS - a stage's last CLEAR BONUS: the window stays open, the tower drifts to the end"
 
-# The user (2026-11-22, a save at the bonus after 12-10 - plus_last_bonus): the CLEAR BONUS window glitched at the
+from patchlib import jsr
+
+# Save plus_last_bonus (the bonus after 12-10): the CLEAR BONUS window glitched at the
 # end, then (fixed) its animation stopped too early. Patch 490 moves the tower behind the window with the ship and
 # shuts the window when the ship reaches y 24 - on an ordinary floor that's the count's end (sub-mode 25 next: the
 # curtain slides away, its shut window painted at the tower's last place). On a stage's last floor (P1's floor 9) the
@@ -42,7 +44,6 @@ FRAME_WORK = 0x126A
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     pic = rom.u32(PICTURES + 4 * TOWER)
     cols, rows = rom.u16(pic) + 1, rom.u16(pic + 2) + 1
     assert (cols, rows) == (7, ROWS)

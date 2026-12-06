@@ -1,7 +1,7 @@
 """Write art/balloon/: the kids' vehicles in the well, for redrawing bigger in 1 PLAYER PLUS.
 In the well the game draws the vehicle from one 16 x 16 tile (object 0x10E100's sprite): Am's balloon, tile 0x93
 (palette 0x22), and Rad's airship, tiles 0x94 / 0x95 (palette 0x23) taking turns. A flash (attr 0x0200) is the same
-tile in another palette - no art of its own. The user's pick (2026-11-02): 24 x 24 in the bigger well (the original's
+tile in another palette - no art of its own. Here: 24 x 24 in the bigger well (the original's
 16 is two 8 px cells; two of the bigger well's cells are 20).
   balloon_24.png, airship_1_24.png, airship_2_24.png - to edit: 24 x 24, in the vehicle's palette (blown up 1.5x
                     from the original as a start; left alone if there, unless --force: they may hold your edits)
@@ -23,7 +23,7 @@ from png_tiles import read_indices, write_indexed, write_rgb  # noqa: E402
 SIZE = 24
 VEHICLES = [("balloon", 0x93, 0x22), ("airship_1", 0x94, 0x23), ("airship_2", 0x95, 0x23)]
 # the palettes as the game loads them (palette RAM during a floor) - but 0x22's colour 12 (a brown, 3951, unused: only
-# the balloon draws in palette 0x22) is the user's dark blue in 1 PLAYER PLUS (2026-11-02, for its shading; patch 220)
+# the balloon draws in palette 0x22) is a dark blue in 1 PLAYER PLUS (for its shading; patch 220)
 PALETTES = {
     0x22: "0000 6C79 5D9A 5EAC 2FBE 7FCF 5FFF 027C 638E 65AF 17DF 5BFF 205A 0B83 2FA4 4DC3",
     0x23: "0000 6B82 6DA4 5EC4 6FD8 6FFB 7FFD 7333 5D10 6F61 100F 0666 7777 7999 7BBB 7FFF",

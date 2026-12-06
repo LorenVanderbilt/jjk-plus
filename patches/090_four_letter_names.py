@@ -1,10 +1,10 @@
 NAME = "four-letter-names"
-DESCRIPTION = "Home console (AES): high-score names have 4 letters instead of 3"
+DESCRIPTION = "high-score names have 4 letters instead of 3"
 
 # The high-score table (0x100000, 10 entries x 16 bytes) already keeps 4 bytes per name (+0, copied as one long from
 # the player's name buffer +0x100 at 0x247A) - the original only fills 3. Letter codes: 10-35 = A-Z, 36 = space,
 # 37-42 = symbols, 43 = END; 0-9 are digits, which the entry can't pick - so a 0 there (the built-in names' 4th
-# byte) shows as a space. All of this is AES only (0x10FD82 = 0); the MVS keeps 3 letters.
+# byte) shows as a space. All of this is AES only (0x10FD82 = 0); on the MVS too since patch 590.
 SYSTEM_MODE = 0x10FD82
 SPACE = 36
 

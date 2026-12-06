@@ -1,12 +1,14 @@
 NAME = "ending-art"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the ending's pictures widened to fill the 136 px well"
+DESCRIPTION = "1 PLAYER PLUS - the ending's pictures widened to fill the 136 px well"
 
-# The user (2026-11-27) painted the ending's scene pictures 20 px wider each side (art/ending/*.png, exported by
+from patchlib import jmp, jsr
+
+# The ending's scene pictures, painted 20 px wider each side (art/ending/*.png, exported by
 # tools/export_ending.py: 136 px, the original in the middle at x 20-115) - the 1 PLAYER PLUS well is 136 px between
 # the panels (x 92-227), the pictures 96 (6 sprites at x 112). In the ending (patch 530's VIEW: 26 through the ending
 # and its name entry), 1 PLAYER PLUS only:
 #  * each picture is drawn 9 sprites wide at x 96 instead (the original's squares stay on the same 16 px grid, so a
-#    square the user didn't change keeps its own tile - the desert's walking kids keep their animation): the doorway,
+#    square left unchanged keeps its own tile - the desert's walking kids keep their animation): the doorway,
 #    the sky, the tall sky and the desert on sprites 0x001-0x009 (the game's 0x002-0x007, one more in front and two
 #    after - 0x008-0x009 are unused there), the hills on 0x166-0x16E (patch 210's place for the game's 0x141);
 #  * the 4 px left over at x 92-95 is one more sprite at x 80 (only its last 4 px drawn), kept at its picture's
@@ -16,7 +18,7 @@ DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the ending's pictures widened
 #    (0x1556: P1's 3 slots, "first - 1" 1 = sprite 0x002) moves sprite 0x001 instead;
 #  * the fade's cover at the sides (fix columns 11, 27, 28) follows the middle's, as in the gods' scenes (patch 430);
 #  * after the ending, the extra sprites are put away.
-#  * the lifting tower is the user's taller redraw (see TOWER below).
+#  * the lifting tower is a taller redraw (see TOWER below).
 # The colours: art/ending/palettes.txt (the palettes the art was exported with); each 16 px square is read back by the
 # exact colour (else the nearest) of its row's palette. The dust cloud: see DUST_EXTRA.
 PICTURES = [   # (file, the game's picture, its first sprite's tiles in VRAM as the game draws it, our first sprite, sliver)
@@ -26,7 +28,7 @@ PICTURES = [   # (file, the game's picture, its first sprite's tiles in VRAM as 
     ("desert", 69, 0x0080, 0x001, 0x017),
     ("hills", 120, 0x5040, 0x166, 0x16F),     # (patch 210 moves the game's 0x141 to 0x166 after this hook)
 ] + [("dust_%d" % (i + 1), 111 + i, 0x0C80, 0x031, 0x03A) for i in range(9)]   # the dust cloud's 9 frames
-# The lifting tower (picture 110: 6 x 17, an object on 0x01A-0x01F rising out of the hills): the user's redraw
+# The lifting tower (picture 110: 6 x 17, an object on 0x01A-0x01F rising out of the hills): a redraw
 # (art/tower_exterior/pieces/ending_lifting.png, 80 x 300 - the original's x 8-87, and 37 px more on top) drawn 19
 # rows tall, placed 32 px higher (the object's SCB3 written again after the game's).
 TOWER, TOWER_VRAM, TOWER_SPRITE = 110, 0x0680, 0x01A
@@ -58,14 +60,14 @@ PICTURE = 0x8EBA                # jmp <an earlier patch's> (d0 = the picture, d1
 DRAW = 0x8EC0                   # (a0 = a table: d0 the picture in it)
 PICTURES_TABLE = 0x1BB0A
 LIST = 0x136A
-# The desert's bottom strip (step 4): the user's art below the desert's last row, on sprites the ending never uses
+# The desert's bottom strip (step 4): new art below the desert's last row, on sprites the ending never uses
 BOTTOM_ART = "desert_bottom.png"   # 136 x 16 (only its top 8 px show: the screen ends there)
 BOTTOM_SPRITE = 0x14E           # 9 + the sliver: 0x14E-0x157 (0x141-0x159 never set from the desert to the title)
 BOTTOM_FIELDS = (257, 495)      # the desert's y field while the strip is on screen (its scroll: 496 up to 280)
 DESERT = 0x10CE07               # spare RAM: 1 while the desert is the picture up
 BOTTOM_ON = 0x10CE08            # 1 while the strip is shown
 # The dust cloud (pictures 111-119, 6 x 4 on 0x032-0x037 at x 112, drawn at VRAM 0xC80 and placed once by a set-up
-# list entry, "first - 1" 0x031): the user's widened frames (art/ending/dust_1-9.png) drawn on 0x031-0x039 and the
+# list entry, "first - 1" 0x031): widened frames (art/ending/dust_1-9.png) drawn on 0x031-0x039 and the
 # sliver 0x03A like the other pictures (PICTURES, CHAINS); 0x031 and 0x038-0x039 put away after the ending too.
 DUST_EXTRA = (0x031, 0x038, 0x039)
 
@@ -148,7 +150,7 @@ def apply(rom):
         tables.append((rows, main, sliver))
         report.append("%s: %d kept, %d new%s" % (name, kept, new, ", %d px by the nearest colour" % near if near else ""))
 
-    # the lifting tower (picture 110, 6 x 17): the user's taller one - 2 rows more on top (its art 37 px taller), the
+    # the lifting tower (picture 110, 6 x 17): the taller one - 2 rows more on top (its art 37 px taller), the
     # same squares below where unchanged
     p = rom.u32(PICTURES_TABLE + 4 * TOWER)
     cols, rows = rom.u16(p) + 1, rom.u16(p + 2) + 1
@@ -242,7 +244,7 @@ def apply(rom):
 99: jmp 0x{old:X}
     .even
 pictures: .long {", ".join(f"main{i}, slv{i}" for i in range(len(PICTURES)))}, tower
-""" + data, why="1P Plus ending: the scene pictures 9 sprites wide (the user's widened art), the taller tower")
+""" + data, why="1P Plus ending: the scene pictures 9 sprites wide (the widened art), the taller tower")
 
     # 1b. the tower's place (an object: 0x154E writes its SCB3 from its record): 2 rows higher, 2 rows taller
     assert rom.u16(TOWER_PLACE) == 0x4EB9
@@ -273,7 +275,6 @@ pictures: .long {", ".join(f"main{i}, slv{i}" for i in range(len(PICTURES)))}, t
 """, why="1P Plus ending: the lifting tower 2 rows taller")
     rom.write(TOWER_PLACE, bytes.fromhex("4EB9") + place.to_bytes(4, "big"),
               expect=bytes.fromhex("4EB9") + old_place.to_bytes(4, "big"), why="objects' SCB3: the ending's tower (1P Plus)")
-    jmp = lambda a: bytes.fromhex("4EF9") + a.to_bytes(4, "big")
     rom.write(PICTURE, jmp(code), expect=jmp(old), why="pictures: the ending's widened scenes (1P Plus)")
 
     # 2. the tall pictures' scroll: sprite 0x002's slot moves 0x001 (in the ending, 1P Plus)
@@ -406,11 +407,10 @@ pictures: .long {", ".join(f"main{i}, slv{i}" for i in range(len(PICTURES)))}, t
 90: movem.l (%sp)+,%d0-%d1/%d3-%d6/%a0-%a1
 99: rts
 """, why="1P Plus ending: the widened chains (the set-up list) and their slivers")
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     rom.write(LIST, jsr(lst), expect=jsr(prev_list), why="sprite set-up list: the ending's widened pictures (1P Plus)")
 
 
-    # 4. the desert's bottom strip (art/ending/desert_bottom.png, 136 x 16 - the user, 2026-11-28: the desert, 32 rows
+    # 4. the desert's bottom strip (art/ending/desert_bottom.png, 136 x 16 - the desert, 32 rows
     # = 512 px, a sprite's most, ends scrolled up at field 280: its last row at screen y 215, and the 8 lines below
     # showed its own top again - the night sky's dark blue). The strip is drawn under it on spare sprites, 9 wide + a
     # sliver as the picture, only once the scroll is past the start (its top at y 0, field 496, is the real top).

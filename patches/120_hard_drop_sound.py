@@ -1,5 +1,5 @@
 NAME = "hard-drop-sound"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS's hard drop makes the landing sound"
+DESCRIPTION = "1 PLAYER PLUS's hard drop makes the landing sound"
 
 # A piece landing normally makes two sounds as it first touches (0x2F48): 0x18, then one by the floor's speed
 # (table 0x3018, by +0x42 / 16, at most 2). Patch 100's hard drop (Up) locks the piece at once, skipping that moment,

@@ -1,16 +1,16 @@
 NAME = "next-queue"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the two pieces after NEXT, small, in a row under it"
+DESCRIPTION = "1 PLAYER PLUS - the two pieces after NEXT, small, in a row under it"
+from patchlib import jsr, load_tool
 
-# The user (2026-11-02, from mock-ups; the idea from Rosy Retrospection's Tetris): under the NEXT piece, the two
-# after it, small (5 px blocks), side by side, lying flat.
-# The pieces aren't random: the spawn (0x2C0C) reads them in order from fixed sequences (0xA42A picks one by the
-# falling timer's high byte / 8 and a row counter, 0xA52A holds them, 16 a row), each floor starting at a place
-# taken from the frame counter (0x2B48). So in 1 PLAYER PLUS two more are read ahead into a queue (QUEUE, QUEUE+1):
-# at a floor's start (as the first NEXT is picked) and on each spawn the queue moves up one - NEXT is always the
-# queue's front, so what's shown is what comes. (The sequence's bank is picked a little earlier than the original
-# would - only the timer's part, which changes every ~34 s.)
-# Drawn on sprites 0x178-0x17B (never used): 2 per piece, its 32 x 16 picture from art/blocks/mini_X_5.png
-# (tools/export_mini_blocks.py) in the piece's falling palette, shown while NEXT's piece is (sprite 0x076 up).
+# Under the NEXT piece, the two after it (the idea from Rosy Retrospection's Tetris), small (5 px blocks), side by side,
+# lying flat. The pieces aren't random: the spawn (0x2C0C) reads them in order from fixed sequences (0xA42A picks one by
+# the falling timer's high byte / 8 and a row counter, 0xA52A holds them, 16 a row), each floor starting at a place
+# taken from the frame counter (0x2B48). So in 1 PLAYER PLUS two more are read ahead into a queue (QUEUE, QUEUE+1): at a
+# floor's start (as the first NEXT is picked) and on each spawn the queue moves up one - NEXT is always the queue's
+# front, so what's shown is what comes. (The sequence's bank is picked a little earlier than the original would - only
+# the timer's part, which changes every ~34 s.) Drawn on sprites 0x178-0x17B (never used): 2 per piece, its 32 x 16
+# picture from art/blocks/mini_X_5.png (tools/export_mini_blocks.py) in the piece's falling palette, shown while NEXT's
+# piece is (sprite 0x076 up).
 MINI_Y = 86                     # the small pieces' middle (screen y)
 MINI_GAP = 24                   # between their middles (pixels)
 CENTRE_X = 60                   # the left frames' middle (patch 170's LEFT_CENTRE_X)
@@ -30,15 +30,10 @@ FALLING = [0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x51]
 
 
 def apply(rom):
-    import importlib.util
     import os
     from png_tiles import read_indices
     here = os.path.dirname(os.path.abspath(__file__))
-    spec = importlib.util.spec_from_file_location("export_mini_blocks", os.path.join(os.path.dirname(here), "tools",
-                                                                                      "export_mini_blocks.py"))
-    em = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(em)
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
+    em = load_tool("export_mini_blocks.py")
     nop = bytes.fromhex("4E71")
 
     # each piece's picture: 32 x 16, the piece in the middle, as 2 tiles (left, right)

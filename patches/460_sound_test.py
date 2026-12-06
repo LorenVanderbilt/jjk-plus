@@ -1,8 +1,8 @@
 NAME = "sound-test"
-DESCRIPTION = "Home console (AES): OPTIONS' SOUND line opens a SOUND TEST screen - MUSIC, VOICE and SOUND FX lists"
+DESCRIPTION = "OPTIONS' SOUND line opens a SOUND TEST screen - MUSIC, VOICE and SOUND FX lists"
 
-# The user (2026-11-21): the sound test as a screen of its own, from OPTIONS, with music, voices and sound effects
-# listed apart (as in the user's other games), and no silent entries. OPTIONS' line 3 (patch 080's "SOUND xx") now
+# The sound test as a screen of its own, from OPTIONS, with music, voices and sound effects listed apart (as in
+# Blue's Journey Plus), and no silent entries. OPTIONS' line 3 (patch 080's "SOUND xx") now
 # reads SOUND TEST; A (or Start) there opens:
 #                            SOUND TEST
 #                           MUSIC    01/41 02     Left / Right: through that list (held: repeats); A plays it,
@@ -41,18 +41,12 @@ SINDEX = 0x10C091               # spare RAM (3 bytes): where each list is
 SREPEAT = 0x10C094              # spare RAM: frames Left / Right has been held
 LINEBUF = 0x10C0A0              # spare RAM (WIDTH words): the line being built
 
-import importlib.util, os
+from patchlib import load_patch
 
 
-def _load(name, file):
-    spec = importlib.util.spec_from_file_location(name, os.path.join(os.path.dirname(__file__), file))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
 
-
-p040 = _load("p040", "040_title_menu.py")
-p080 = _load("p080", "080_options_difficulty_sound.py")
+p040 = load_patch("040_title_menu.py")
+p080 = load_patch("080_options_difficulty_sound.py")
 
 
 def apply(rom):

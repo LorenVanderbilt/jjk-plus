@@ -1,7 +1,9 @@
 NAME = "continue-and-god-end"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the CONTINUE splash higher, CONTINUE?, a god's scene ending tidily"
+DESCRIPTION = "1 PLAYER PLUS - the CONTINUE splash higher, CONTINUE?, a god's scene ending tidily"
 
-# The user (2026-11-21), three things in 1 PLAYER PLUS:
+from patchlib import jsr
+
+# Three things in 1 PLAYER PLUS:
 #  * CONTINUE running out: the kid falls and splashes into the water at the bottom - the splash (object 0, its
 #    4 x 4 tiles at y 152-215, then the kid's head bobbing up) was mostly behind the bigger well's ledge (y 208-223),
 #    which the original's screen doesn't have. The game gives it one fixed height (0x62C4); it starts SPLASH_UP px
@@ -20,7 +22,7 @@ DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the CONTINUE splash higher, C
 #    frames. They now say yes to 25 too, when it came straight from 16 (GOD_ON - the pause menu's RESTART is 25 too);
 #    and patch 290's copies of the sub-mode (which patch 130 reads: 25 is "a floor's start" to it, and it moved the
 #    god and the kid to the floor's places) say 16 then.
-#  * (The user, later: as GAME OVER ended, a flash of the old layout. Its sub-mode goes 24 (or 23) -> 0 a frame
+#  * (Found later: as GAME OVER ended, a flash of the old layout. Its sub-mode goes 24 (or 23) -> 0 a frame
 #    before the screen's black - 290's copies said 0 then, so 130 put the original's frame back. They're held as they
 #    were for END_HOLD_FRAMES frames then - and the blocks' chain 290 cut for the scene stays cut till then: joined
 #    a frame early, the last floor's blocks showed beside the tower.)
@@ -74,7 +76,6 @@ GOD_CHECKS = 4                  # patch 430's cmp.b #16,P1_SUB
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
 
     # the splash, higher
     old = bytes.fromhex("337CAC040004")

@@ -1,7 +1,8 @@
 NAME = "ghost"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - a ghost piece: a pulsing outline where the falling piece would land"
+DESCRIPTION = "1 PLAYER PLUS - a ghost piece: a pulsing outline where the falling piece would land"
+from patchlib import jsr
 
-# The user's pick (2026-11-02, from mock-ups): an outline round the whole piece's shape, at the spot it would land,
+# A ghost piece: an outline round the whole piece's shape, at the spot it would land,
 # in the piece's colour, slowly pulsing; hidden once the piece is down there.
 # How, each frame while P1 plays (sub-mode 12) and the piece is up: the landing row is found as the hard drop does
 # (the shape at +0..+15 against the grid at +0x100, from the piece's row down while it fits); the outline is drawn on
@@ -26,8 +27,6 @@ PHASE = 0x10C04D                # spare RAM: frames since the ghost came up (its
 SHAPES = 0xA000
 FALLING = [0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x51]
 TOP = 12 - 6 * 10               # screen y of the grid's row 0 (patch 130: row 6 at y 12, 10 px rows)
-KEEP_ROWS = [0, 1, 2, 4, 6, 8, 9, 10, 12, 14]   # what the 10 px shrink keeps of a tile
-KEEP_COLUMNS = [0, 2, 3, 4, 6, 8, 9, 10, 12, 14]
 
 
 def edge_tile(top, bottom, left, right):
@@ -48,7 +47,6 @@ def edge_tile(top, bottom, left, right):
 
 def apply(rom):
     from png_tiles import neo_to_rgb, rgb_to_neo
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
 
     # each type x rotation: the chain's 16 tile words (column by column, as the sprites hold them)
     edges = {}

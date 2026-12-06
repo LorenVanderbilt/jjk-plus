@@ -1,7 +1,8 @@
 NAME = "lball-flash"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the L-BALL's white flash covers the whole (bigger) well"
+DESCRIPTION = "1 PLAYER PLUS - the L-BALL's white flash covers the whole (bigger) well"
+from patchlib import jmp, jsr
 
-# The user (2026-11-03): when the L-BALL fires, the white flash covered only the well's lower left. The game flashes
+# When the L-BALL fires, the white flash covered only the well's lower left. The game flashes
 # the wall (0x2942, each frame of the L-BALL): 2 frames white - rows 3-12 of its 7 sprites given palette 0x24 (all
 # white), the original wall's size - then 2 frames back, by drawing the stage's wall picture again (0x8E7C). In
 # 1 PLAYER PLUS the wall is patch 130's, 8 sprites x 14 rows (stretched), so the white missed its top and right, and
@@ -24,19 +25,7 @@ SAVED = 0x10C05C                # spare RAM (a word): the wall's attribute while
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
-    jmp = lambda a: bytes.fromhex("4EF9") + a.to_bytes(4, "big")
     first = WALL * 64 + 1               # the wall's first sprite, row 0's attribute
-    each = lambda body: (
-        f"    move.w #0x{first:X},%d2\n"
-        f"    moveq #{COLUMNS - 1},%d7\n"
-        "1:  move.w %d2,%d3\n"
-        f"    moveq #{ROWS - 1},%d6\n"
-        "2:  move.w %d3,(%a4)\n" + body +
-        "    addq.w #2,%d3\n"
-        "    dbra %d6,2b\n"
-        "    add.w #64,%d2\n"
-        "    dbra %d7,1b\n")
     white = rom.place_code(
         f"    tst.b 0x{PLUS:X}\n"
         "    bne.s 0f\n"

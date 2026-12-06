@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write art/ending/: the ending's scene pictures 20 px wider each side, for the user to paint the sides (1 PLAYER PLUS:
+"""Write art/ending/: the ending's scene pictures 20 px wider each side, with the sides to paint (1 PLAYER PLUS:
 the well is 136 px between the panels, the ending's pictures 96). Plays the `ending` save headless to the ending's own
 part (P1 sub-mode 26) for each picture's colours at a moment it's on screen (tools/ending_palettes.lua), then writes
 
@@ -8,7 +8,7 @@ part (P1 sub-mode 26) for each picture's colours at a moment it's on screen (too
 
 Colours: each 16 px square uses one palette (the picture's own; the PNGs are RGBA, read back by the nearest colour of
 that square's palette), so paint with the colours already in the square - or from the same picture nearby. Files
-already there are left alone (they may hold the user's painting) unless --force.
+already there are left alone (they may hold painting) unless --force.
 
     python3 tools/export_ending.py [--force]
 """

@@ -1,5 +1,5 @@
 NAME = "pause-menu"
-DESCRIPTION = "Home console (AES): Start during play pauses with a debug menu - resume, next level, restart, title"
+DESCRIPTION = "Start during play pauses, with a menu: resume, next level, restart, title (1P Plus's box: patch 200)"
 
 # Where the menu goes: the right-hand panel (P2's side, black in a one-player game). The fix-layer row of the
 # heading, and the arrow's column (the text follows it). What was under it is put back afterwards.

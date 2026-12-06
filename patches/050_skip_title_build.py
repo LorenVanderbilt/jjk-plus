@@ -1,5 +1,5 @@
 NAME = "skip-title-build"
-DESCRIPTION = "Home console (AES): a button during the Joy Joy Kid logo build-up cuts straight to the finished title"
+DESCRIPTION = "a button during the Joy Joy Kid logo build-up cuts straight to the finished title"
 
 # The Joy Joy Kid logo is built over attract steps 4-8 (~4.5 s): four objects (0x10E000-0x10E180) fly the letters
 # in, and at the end of step 8 the game itself puts the finished title up: with its timer 232(a6) at 1 it hides
@@ -11,7 +11,6 @@ DESCRIPTION = "Home console (AES): a button during the Joy Joy Kid logo build-up
 # Buttons: A, B, C or D of either player (new presses), or Start - which reaches the game as patch 040's "open the
 # menu when the title is up" note (PENDING), so Start both skips the build-up and opens the menu.
 ATTRACT = 0x6F98                # jsr <patch 040's attract dispatcher hook>
-ATTRACT_STEP = 0x1006F0         # 240(a6) of the attract area 0x100600
 TIMER = 232                     # 232(a6): the attract steps' frame timer
 SYSTEM_MODE = 0x10FD82
 TOP_MODE = 0x100546

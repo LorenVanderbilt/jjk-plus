@@ -1,5 +1,5 @@
 NAME = "aes-title-first"
-DESCRIPTION = "Home console (AES): boot to the title with a blinking PRESS START; the story plays if nothing is pressed"
+DESCRIPTION = "boot to the title with a blinking PRESS START; the story plays if nothing is pressed"
 
 # How long the title stays up on the AES before the next screen, in frames (60 = 1 second). The original: 128.
 TITLE_FRAMES = 600
@@ -22,7 +22,7 @@ TITLE_TIMER_SET = 0x7598    # move.w #128,232(a6)  - the Joy Joy Kid title's wai
 TITLE_WAIT = 0x75AA         # step 9: tst.w 232(a6) ; bne.w 0x75D4 (rts)
 TITLE_NEXT_AES = 0x75C0     # move.b #14,240(a6)   - AES: after the title, the high scores
 START_TITLE = 0x76DE        # the MVS path: attract music (0x43), then the title's messages
-SYSTEM_MODE = 0x10FD82      # BIOS: 0 on the AES
+SYSTEM_MODE = 0x10FD82      # BIOS: 0 on the AES (the patches' checks: 0 on both since patch 590)
 FRAME_COUNTER = 0x100545
 STORY_NEXT = 0x10C000       # spare RAM (never used by the game): 1 = step 0 goes to the story
 STORY_DONE = 0x10C001       # spare RAM: 1 = the story was the last screen before this title

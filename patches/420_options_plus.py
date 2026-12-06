@@ -1,7 +1,7 @@
 NAME = "options-plus"
-DESCRIPTION = "Home console (AES): OPTIONS gains GAME ORIGINAL / 1P PLUS - which game LEVEL and TEST start"
+DESCRIPTION = "OPTIONS gains GAME ORIGINAL / 1P PLUS - which game LEVEL and TEST start (development builds)"
 
-# The user (2026-11-18): a toggle so OPTIONS' LEVEL and TEST lines start 1 PLAYER PLUS instead of the original game
+# A toggle so OPTIONS' LEVEL and TEST lines start 1 PLAYER PLUS instead of the original game
 # (saves of late floors and the gods' tests in Plus, without skipping floor by floor). OPTIONS is now:
 #                           LEVEL s-f BOY|GIRL
 #                           TEST <god> BOY|GIRL
@@ -17,19 +17,13 @@ GAME_LABELS = ("GAME ORIGINAL", "GAME 1P PLUS")
 GAME_PLUS = 0x10C06D            # spare RAM: 1 = OPTIONS starts 1 PLAYER PLUS (kept until power-off)
 LINE_NUMBER = 4                 # the new line's place in OPTIONS (BACK after it)
 
-import importlib.util, os
+from patchlib import load_patch
 
 
-def _load(name, file):
-    spec = importlib.util.spec_from_file_location(name, os.path.join(os.path.dirname(__file__), file))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
 
-
-p040 = _load("p040", "040_title_menu.py")
-p080 = _load("p080", "080_options_difficulty_sound.py")
-p100 = _load("p100", "100_one_player_plus.py")
+p040 = load_patch("040_title_menu.py")
+p080 = load_patch("080_options_difficulty_sound.py")
+p100 = load_patch("100_one_player_plus.py")
 
 
 def apply(rom):

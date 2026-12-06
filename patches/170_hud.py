@@ -1,13 +1,14 @@
 NAME = "hud"
-DESCRIPTION = "PROTOTYPE (AES 1 PLAYER PLUS): the new HUD - layout F (in steps)"
+DESCRIPTION = "1 PLAYER PLUS - the new HUD: the score panel on the right, NEXT and HOLD on the left"
+from patchlib import jsr
 
-# The user's layout F (2026-11-02, from mock-ups): on the left the two gold frames (NEXT above, HOLD below); on the
+# The new HUD: on the left the two gold frames (NEXT above, HOLD below); on the
 # right one tall frame (SCORE, STAGE and its floors, LIGHTNING and its meter, the kid).
 # Step 1 - the right-hand tall frame: the panel picture (48: two 64 x 112 frames, one above the other, tiles
 # 0x1300-0x1363, palette 0xA0) that patch 130 draws on P2's unused wall sprites (0x00A-0x00D, x 228) once a floor,
 # joined into one: the top frame's top corners and side ornament, a third ornament at the middle (row 112), the
 # bottom frame's ornament and bottom corners, plain gold side between (the inner corners gone). Its tiles are
-# written over the picture's whenever they're not there yet. (The user will fine-tune this art later.)
+# written over the picture's whenever they're not there yet. (This art may be fine-tuned later.)
 # Step 2 - NEXT and HOLD on the left: the two pieces (objects 0x10E080 and patch 100's 0x10E880, 8 px blocks) each
 # centred in a left-hand frame by its type's shape (rotation 0, from the table at 0xA000), under a label in the
 # small font drawn on sprites (so it centres; the fix layer's 8 px grid can't); patch 100's HOLD text cleared.
@@ -63,7 +64,6 @@ def tall_frame(rom):
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     px, pal, original = tall_frame(rom)
     known = {}
     for column in original:
@@ -172,7 +172,6 @@ def label_tiles(rom, word):
 
 
 def apply_step2(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     nx, ny = piece_offsets(rom, LEFT_CENTRE_X, NEXT_CENTRE_Y)
     hx, hy = piece_offsets(rom, LEFT_CENTRE_X, HOLD_CENTRE_Y)
     table = rom.place_code("    dc.w " + ",".join("0x%X" % w for w in nx + ny + hx + hy) + "\n",
@@ -384,7 +383,6 @@ def tiny_word(word, width):
 
 
 def apply_step3(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     yfield = lambda y, h=1: (((496 - y) & 0x1FF) << 7) | h
     # the tiles
     score_word = sprite_tiles(rom, big_word(rom, "SCORE", 48, 4), "HUD: SCORE")
@@ -570,7 +568,6 @@ def apply_step3(rom):
 
     # the game's panel text: saved and cleared when the HUD comes up, put back (score and meter printed again)
     # when it goes
-    cells = [0x7000 + 32 * c + r for c in SAVED_COLUMNS for r in SAVED_ROWS]
     blank = lambda c: 0x00FF if c < 20 else FIX_BLANK
     up = rom.place_code(
         "    movem.l %d0-%d1/%a0-%a1/%a4,-(%sp)\n"

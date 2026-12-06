@@ -1,7 +1,8 @@
 NAME = "pause-ghost"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the pause menu in a box in the well, with GHOST ON / OFF"
+DESCRIPTION = "1 PLAYER PLUS - the pause menu in a box in the well, with GHOST ON / OFF"
+from patchlib import jsr
 
-# The user's pick (2026-11-02, from a mock-up; a nicer design comes later, with more items): in 1 PLAYER PLUS the
+# In 1 PLAYER PLUS the
 # pause menu sits in a black box in the middle of the well (it also hides the board while paused), with a new line
 # GHOST ON / GHOST OFF - A switches it, the menu stays up. The ghost starts on (RAM is cleared at power on) and keeps
 # its setting until the machine is switched off.
@@ -32,7 +33,6 @@ SMALL_A, SMALL_ARROW = 0x0A00, 0x0A2B
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     assert rom.u16(FRAME_WORK) == 0x4EB9 and rom.u16(LIST) == 0x4EB9
     pause060 = rom.u32(FRAME_WORK + 2)
     ghost190 = rom.u32(LIST + 2)

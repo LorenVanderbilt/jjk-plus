@@ -1,7 +1,7 @@
 NAME = "well-frame-art"
-DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the well frame and the HUD's gold boxes from the user's art"
+DESCRIPTION = "1 PLAYER PLUS - the well frame and the HUD's gold boxes redrawn"
 
-# The user (2026-11-21): the well's frame and the gold boxes at the sides, to redraw. From art/well_frame/
+# The well's frame and the gold boxes at the sides, redrawn. From art/well_frame/
 # (tools/export_well_frame.py writes them), when they're there:
 #  * top.png, bottom.png (136 x 16) - the frame's band and ledge; wall_left.png, wall_right.png (8 x 192, y 16-207) -
 #    its side columns. Patch 130 builds the frame (136 x 224, 9 sprites x 14 tiles) from the original frame's tiles;
@@ -15,7 +15,7 @@ DESCRIPTION = "Home console (AES): 1 PLAYER PLUS - the well frame and the HUD's 
 #  * pillar_left.png, pillar_right.png (16 x 224) - the gray pillars at the screen's edges: patch 110 puts the empty P2
 #    frame picture's (91) first column alone at the left (0x135) and its last at the right (0x13C). Swapped the same
 #    way (in 1 PLAYER PLUS, wherever they're found).
-# All of it only in 1 PLAYER PLUS: the MVS game and ORIGINAL GAME keep the original art.
+# All of it only in 1 PLAYER PLUS: ORIGINAL GAME keeps the original art.
 ART = "art/well_frame"
 FRAME_PARTS = {"top": (0, 0, 136, 16), "bottom": (0, 208, 136, 16),     # name: x, y, width, height in the frame
                "wall_left": (0, 16, 8, 192), "wall_right": (128, 16, 8, 192)}
@@ -30,24 +30,18 @@ SYSTEM_MODE = 0x10FD82
 PLUS = 0x10C036
 LIST = 0x136A                   # jsr <patch 430's> (the vblank: the sprite set-up list)
 
-import importlib.util
 import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from png_tiles import neo_to_rgb, read_indices  # noqa: E402
+from patchlib import jsr, load_patch
 
 
-def _load(name, file):
-    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, "patches", file))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
 
-
-p130 = _load("p130", "130_big_blocks_prototype.py")
-p170 = _load("p170", "170_hud.py")
+p130 = load_patch("130_big_blocks.py")
+p170 = load_patch("170_hud.py")
 panel_palette = lambda: [neo_to_rgb(int(w, 16)) for w in PANEL_COLOURS.split()]
 pillar_palette = lambda: [neo_to_rgb(int(w, 16)) for w in PILLAR_COLOURS.split()]
 key = lambda px: bytes(v for row in px for v in row)
@@ -98,7 +92,6 @@ def find_table(rom, words, what):
 
 
 def apply(rom):
-    jsr = lambda a: bytes.fromhex("4EB9") + a.to_bytes(4, "big")
     shared = rom.__dict__.get("shared_tiles", {})
 
     # the frame: 130's table of its 9 x 14 tiles (shared: the same pixels give the same number)
@@ -117,11 +110,11 @@ def apply(rom):
         for r in range(14):
             sq = frame_sq(new, k, r)
             if sq != frame_sq(f, k, r):
-                n = rom.add_sprite_tile(sq, why="well frame: the user's art", share=True) \
+                n = rom.add_sprite_tile(sq, why="well frame: new art", share=True) \
                     if any(any(line) for line in sq) else 0x80
                 i = k * 14 + r
                 rom.write(at + 2 * i, n.to_bytes(2, "big"), expect=old[i].to_bytes(2, "big"),
-                          why="well frame: tile %d, row %d (the user's art)" % (k, r))
+                          why="well frame: tile %d, row %d (new art)" % (k, r))
 
     # the right-hand tall box: 170's table of (tile, attributes) words, 4 columns x 14 rows
     px, pal, original = p170.tall_frame(rom)
@@ -142,10 +135,10 @@ def apply(rom):
             for r in range(14):
                 sq = square(right, c, r)
                 if sq != square(px, c, r):
-                    n = rom.add_sprite_tile(sq, why="HUD's tall box: the user's art", share=True)
+                    n = rom.add_sprite_tile(sq, why="HUD's tall box: new art", share=True)
                     i = 2 * (c * 14 + r)
                     rom.write(at + 2 * i, (n & 0xFFFF).to_bytes(2, "big"), expect=words[i].to_bytes(2, "big"),
-                              why="HUD's tall box: column %d, row %d (the user's art)" % (c, r))
+                              why="HUD's tall box: column %d, row %d (new art)" % (c, r))
                     rom.write(at + 2 * i + 2, (pal << 8 | (n >> 16) << 4).to_bytes(2, "big"),
                               expect=words[i + 1].to_bytes(2, "big"), why="HUD's tall box: its attributes")
                     if i == check:
@@ -166,7 +159,7 @@ def apply(rom):
             for r in range(14):
                 sq = square(left, c, r)
                 n = ltiles[c][r] if sq == square(lpx, c, r) else \
-                    rom.add_sprite_tile(sq, why="HUD's left boxes: the user's art", share=True)
+                    rom.add_sprite_tile(sq, why="HUD's left boxes: new art", share=True)
                 cells += [n & 0xFFFF, PANEL_PALETTE << 8 | (n >> 16) << 4]
         cc, cr = changed[0]                              # the check: this square still the picture's?
         swaps += [(head, 4, cc, cr, ltiles[cc][cr], cells) for head in LEFT_CHAINS]
@@ -188,7 +181,7 @@ def apply(rom):
         cells = []
         for r in range(14):
             n = ptiles[col][r] if r not in changed else \
-                rom.add_sprite_tile(square(px, 0, r), why="the %s: the user's art" % name.replace("_", " "), share=True)
+                rom.add_sprite_tile(square(px, 0, r), why="the %s: new art" % name.replace("_", " "), share=True)
             cells += [n & 0xFFFF, PILLAR_PALETTE << 8 | (n >> 16) << 4]
         swaps.append((head, 1, 0, changed[0], ptiles[col][changed[0]], cells))
     if not swaps:
@@ -227,5 +220,5 @@ cells{i}: .word {", ".join("0x%04X" % w for w in cells)}""" for i, (*_, cells) i
     movem.l (%sp)+,%d0-%d2/%a0/%a4
 9:  rts
     .even{tables}
-""", why="HUD's left boxes and the pillars (1P Plus): the user's art wherever they're found")
+""", why="HUD's left boxes and the pillars (1P Plus): the new art wherever it's found")
     rom.write(LIST, jsr(hook), expect=jsr(prev), why="sprite set-up list: the HUD's left boxes, the pillars (1P Plus)")
