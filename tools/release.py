@@ -64,6 +64,8 @@ DARK = {            # the Darksoft-style folder's files from the MAME set's (the
 BACKBIT_FOLDER = NAME               # the cart's menu shows the folder's name. MAME's sound ROM names are right for
                                     # this game (021-v11 + 021-v21: the cart's ordinary pre-PCM case, unlike Blue's
                                     # Journey's v11 + v22 - ../neogeo-notes/findings.md, "Sound ROM names matter")
+MAME_SET = "jjkplus"                # the MAME package's set: its own name in its own list, so a player's original
+                                    # joyjoy.zip can sit in the same roms folder without either being mistaken
 FBNEO_NAME = "jjkplus"              # the RomData set's zip and .dat
 FBNEO_DRIVER = "joyjoy"             # the game's own FBNeo driver: a plain cartridge, the usual BIOS list
 FBNEO_TYPES = {"021-p1.p1": "1, BRF_ESS, BRF_PRG", "021-s1.s1": "2, BRF_GRA", "021-c1.c1": "3, BRF_GRA",
@@ -187,22 +189,31 @@ def packages(version, private=False):
              "Not tested in RetroArch yet: please report how it goes."]),
         pkg("mame", "MAME", "On a computer: Windows, Mac, Linux",
             "JoyJoyKidPlus-MAME.zip",
-            [["jjkplus/joyjoy.zip", "zip", GAME_FILES], ["jjkplus/neogeo.xml", "list", None]],
+            [["%s/%s.zip" % (MAME_SET, MAME_SET), "zip", GAME_FILES], ["%s/neogeo.xml" % MAME_SET, "list", None]]
+            + launchers(),
             "MAME",
-            ["jjkplus/joyjoy.zip   the patched game",
-             "jjkplus/neogeo.xml   MAME's list entry for it, so MAME accepts the patched files",
-             "README.txt           this file"],
-            ["Put the jjkplus folder somewhere handy, for example next to your MAME roms folder.",
-             "Open a terminal (Command Prompt on Windows) in the folder that holds jjkplus, and run MAME as the Neo"
-             " Geo home console, giving the path of your roms folder (the one with your Neo Geo BIOS files: neogeo.zip,"
-             " and aes.zip for the home console):\n"
-             "  mame aes -hash jjkplus -rompath \"jjkplus;C:\\path\\to\\your\\roms\" -cart joyjoy\n"
-             "On a Mac or Linux the path looks like \"jjkplus;/Users/you/mame/roms\".",
-             "Or as an arcade MVS (coin with 5, start with 1):\n"
-             "  mame ng_mv4f -hash jjkplus -rompath \"jjkplus;C:\\path\\to\\your\\roms\" -cart1 joyjoy"],
-            ["\"mame joyjoy\" plays your original game, not this one: use the command above.",
-             "\"not found\" or wrong checksums: MAME isn't reading jjkplus/neogeo.xml. Check -hash points at the"
-             " jjkplus folder.",
+            ["%s/%s.zip                     the patched game" % (MAME_SET, MAME_SET),
+             "%s/neogeo.xml                  MAME's list entry for it, so MAME accepts the patched files" % MAME_SET,
+             "%s/Play home console AES.bat   double-click to play (Windows), and the same for the arcade MVS"
+             % MAME_SET,
+             "%s/Play home console AES.command   the same on a Mac" % MAME_SET,
+             "README.txt                         this file"],
+            ["Put the %s folder inside your MAME folder (the one with mame.exe, or mame on a Mac, and the roms"
+             " folder). Your Neo Geo BIOS files go in roms as usual: neogeo.zip, and aes.zip for the home console."
+             % MAME_SET,
+             "Double-click \"Play home console AES\" (.bat on Windows, .command on a Mac) in the %s folder. Or"
+             " \"Play arcade MVS\" for the arcade machine: coin with 5, start with 1." % MAME_SET,
+             "Mac: the first time, macOS may refuse to open the .command file because it was downloaded. Open"
+             " System Settings > Privacy & Security, scroll down and click Open Anyway, then double-click it again.",
+             "Or type it yourself, in a terminal in your MAME folder:\n"
+             "  mame aes -hash %s -rompath \"%s;roms\" -cart %s\n"
+             "  mame ng_mv4f -hash %s -rompath \"%s;roms\" -cart1 %s\n"
+             "(roms being the folder with your BIOS files; give its full path if it's somewhere else)."
+             % ((MAME_SET,) * 6)],
+            ["\"mame joyjoy\" plays your original game, not this one: use a launcher or the commands above.",
+             "\"not found\" or wrong checksums: MAME isn't reading %s/neogeo.xml. Check the %s folder is inside"
+             " your MAME folder, or that -hash points at it." % (MAME_SET, MAME_SET),
+             "\"Required files are missing\" for aes or ng_mv4f: the BIOS (aes.zip or neogeo.zip) isn't in roms.",
              "Tested with MAME 0.289."]),
         pkg("backbit", "BackBit Platinum", "A real Neo Geo, with the BackBit flash cart",
             "JoyJoyKidPlus-BackBit.zip",
@@ -290,7 +301,62 @@ def xdelta(old, new, out, work):
 def write_zip(path, files):
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for name, data in files.items():
-            z.writestr(name, data)
+            info = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.create_system = 3                              # unix permissions: a Mac launcher stays runnable
+            info.external_attr = (0o100755 if executable(name) else 0o100644) << 16
+            z.writestr(info, data)
+
+
+def executable(name):
+    """A file that's run by double-clicking (the Mac MAME launchers): it needs its "can run" permission."""
+    return name.endswith(".command")
+
+
+def mame_list():
+    """MAME's software list entry for the built files, under MAME_SET's name (the build's own says joyjoy)."""
+    text = open(BUILT_LIST).read()
+    old = '<software name="joyjoy">\n\t\t<description>Puzzled / Joy Joy Kid (hack)</description>'
+    assert old in text, "build/aes/neogeo.xml's entry isn't the expected one"
+    return text.replace(old, '<software name="%s">\n\t\t<description>%s</description>' % (MAME_SET, NAME))
+
+
+def launchers():
+    """The MAME package's double-click launchers: [[path, kind, text]]. Each goes up from the jjkplus folder to
+    the one holding it (MAME's own folder, with mame / mame.exe and roms/ in it) and runs MAME from there."""
+    out = []
+    for label, system, slot in (("home console AES", "aes", "-cart"), ("arcade MVS", "ng_mv4f", "-cart1")):
+        args = '%s -hash %s -rompath "%s;roms" %s %s' % (system, MAME_SET, MAME_SET, slot, MAME_SET)
+        bat = ["@echo off",
+               "rem %s, %s: double-click to play. Keep this file in the %s folder, inside your MAME folder."
+               % (NAME, label, MAME_SET),
+               'cd /d "%~dp0.."',
+               "if not exist mame.exe (",
+               "  echo mame.exe isn't in the folder that holds %s. Put the %s folder inside your MAME folder."
+               % (MAME_SET, MAME_SET),
+               "  pause",
+               "  exit /b",
+               ")",
+               "mame.exe " + args,
+               "if errorlevel 1 pause"]
+        sh = ["#!/bin/sh",
+              "# %s, %s: double-click to play. Keep this file in the %s folder, inside your MAME folder."
+              % (NAME, label, MAME_SET),
+              'cd "$(dirname "$0")/.." || exit 1',
+              "if [ -x ./mame ]; then MAME=./mame",
+              "elif command -v mame >/dev/null 2>&1; then MAME=mame",
+              "elif [ -x /opt/homebrew/bin/mame ]; then MAME=/opt/homebrew/bin/mame",
+              "elif [ -x /usr/local/bin/mame ]; then MAME=/usr/local/bin/mame",
+              "else",
+              "  echo \"MAME isn't in the folder that holds %s. Put the %s folder inside your MAME folder.\""
+              % (MAME_SET, MAME_SET),
+              "  exit 1",
+              "fi",
+              'exec "$MAME" ' + args]
+        name = "Play %s" % label
+        out += [["%s/%s.bat" % (MAME_SET, name), "text", "\r\n".join(bat) + "\r\n"],
+                ["%s/%s.command" % (MAME_SET, name), "text", "\n".join(sh) + "\n"]]
+    return out
 
 
 def zip_bytes(files):
@@ -363,7 +429,7 @@ def patch_data(original, built, version, packages_list):
         "dark": DARK,
         "target": files,
         "blobSize": len(blob),
-        "texts": {"dat": fbneo_dat(built), "list": open(BUILT_LIST).read()},
+        "texts": {"dat": fbneo_dat(built), "list": mame_list()},
         "packages": packages_list,
         "blob": base64.b64encode(packed).decode(),
     }
@@ -409,7 +475,7 @@ def main():
         if sha1(original[name]) != want or len(original[name]) != size or crc(original[name]) != crc32:
             sys.exit("roms/joyjoy.zip: %s isn't the expected file" % name)
     dark_original, dark_built = darksoft(original), darksoft(built)
-    texts = {"dat": fbneo_dat(built), "list": open(BUILT_LIST).read()}
+    texts = {"dat": fbneo_dat(built), "list": mame_list()}
 
     out = os.path.join(ROOT, "dist", args.name)
     shutil.rmtree(out, ignore_errors=True)
@@ -437,6 +503,7 @@ def main():
             dest = os.path.join(out, "private", pkg["id"], path)
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             open(dest, "wb").write(data)
+            os.chmod(dest, 0o755 if executable(path) else 0o644)
 
     web = os.path.join(out, "patcher")
     js = patch_data(original, built, args.version, packages(args.version))
@@ -468,10 +535,11 @@ MAME set (MAME, RetroArch, most emulators)
   1. Unzip joyjoy.zip into a folder.
   2. Apply each file's patch from mame/ to it with an xdelta patcher (Delta Patcher, or for example
      xdelta3 -d -s 021-p1.p1 021-p1.p1.xdelta 021-p1.p1.new and then replace the original with the .new file).
-  3. Zip the files back up as joyjoy.zip.
-  MAME: put the patched joyjoy.zip in a folder of its own (jjkplus) with mame/neogeo.xml from this zip, and run
-  (with the folder's path) the home console:
-      mame aes -hash jjkplus -rompath "jjkplus;roms" -cart joyjoy
+  3. Zip the files back up as joyjoy.zip (for MAME: as jjkplus.zip, see below).
+  MAME: put the patched jjkplus.zip in a folder of its own (jjkplus) with mame/neogeo.xml from this zip, put
+  that folder inside your MAME folder, and run there the home console or the arcade MVS:
+      mame aes -hash jjkplus -rompath "jjkplus;roms" -cart jjkplus
+      mame ng_mv4f -hash jjkplus -rompath "jjkplus;roms" -cart1 jjkplus
   (roms being where your neogeo.zip / aes.zip BIOS files are).
 
 RetroArch, Final Burn Neo core
