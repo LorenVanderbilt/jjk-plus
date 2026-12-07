@@ -45,8 +45,6 @@ repo: commit only when the user says so.)
   (Saves can also be made after a give-item Lua script: Shift+F7 in MAME.)
 - **Show unused art before overwriting it**; free tiles only after proving them unused (census + poison test).
 - **Keep charming translation quirks** - fix real typos, but ask before "correcting" fan-favourite oddities.
-- **"Secret todo" items go in `SECRET_TODO.md`** (git-excluded via `.git/info/exclude`) - never in TODO.md, commits
-  or public docs.
 - Use the session scratchpad for temporary files, not /tmp. Ask before fixing anything unasked-for that changes the
   game's feel; explain options plainly (the user isn't a programmer - no jargon dumps), recommend one.
 - Never send the user's email anywhere.
