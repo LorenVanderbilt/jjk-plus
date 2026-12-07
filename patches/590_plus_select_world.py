@@ -824,6 +824,304 @@ def apply(rom):
     mvs_insert_coin(rom)
     no_old_hold_text(rom)
     original_game_original_text(rom)
+    held_piece_hidden_off_the_floor(rom)
+    mvs_first_coin(rom)
+    bank_clears_only_in_the_vblank(rom)
+    colours_never_while_drawn(rom)
+    b_keeps_the_title_menu(rom)
+
+
+def held_piece_hidden_off_the_floor(rom):
+    """In 1P Plus the held piece showed where it shouldn't (the user, on the Analogue Pocket): a flash at the top
+    right at each hold, over the HUD all through CONTINUE, through the brick curtain and CLEAR BONUS, and a flash of
+    it at the next floor's start. Two causes:
+      * patch 100 draws the hold at P2's old NEXT spot (x 232) - a stand-in: patch 170's runner moves it into its
+        frame from the next frame, but only while a floor plays (1P sub-modes 8-15). Its stand-in x is now off
+        screen (x 416), so a hold's first frame shows nothing instead of a piece at the top right.
+      * patch 100 emptied the hold only at the next floor's first piece, so the finished floor's held piece stayed
+        in its sprite through the floor's end, the bonus and the next floor's set-up - while the game's own NEXT is
+        emptied as the floor ends. Now the hold is emptied (nothing held, its picture drawn empty) at the same
+        moments: a floor won (1P sub-mode 13) and a floor lost (17).
+    And patch 100's old HOLD word (blank since no_old_hold_text, but a white tile in the how-to-play's colours) is
+    always written to the fix layer's hidden row 31, not row 3."""
+    p100 = load_patch("100_one_player_plus.py")
+    off = 416 << 7                                      # an x past the screen's right edge
+    start = bytes.fromhex("49F9") + p100.HOLD_ENTRY.to_bytes(4, "big") + bytes.fromhex("38BC")
+    drawhold = rom.data.find(start, 0x30600)            # patch 100's hold drawing: lea HOLD_ENTRY,a4 ; move.w #..,(a4)
+    assert drawhold > 0 and rom.data.find(start, drawhold + 2) < 0, "patch 100's hold drawing"
+    for old, what in ((bytes.fromhex("30FC7400"), "the sprite's x"), (bytes.fromhex("397C74000002"), "the entry's x")):
+        hit = rom.data.find(old, drawhold, drawhold + 0x80)
+        assert hit > 0 and rom.data.find(old, hit + 2, drawhold + 0x80) < 0, what
+        rom.write(hit + 2, off.to_bytes(2, "big"), expect=b"\x74\x00",
+                  why="patch 100's held piece: its stand-in x off screen (%s, 1P Plus)" % what)
+    for at, sub, what in ((0x2030, 13, "won"), (0x2046, 17, "lost")):
+        empty = rom.place_code(f"""
+    move.b #{sub},108(%a6)
+    tst.b 0x{p100.PLUS:X}
+    beq.s 9f
+    cmpa.l #0x{p100.P1_AREA:X},%a6
+    bne.s 9f
+    cmp.b #2,0x{p100.USER_MODE:X}
+    bne.s 9f
+    movem.l %d0-%d7/%a0-%a6,-(%sp)
+    clr.b 0x{p100.HELD:X}
+    clr.b 0x{p100.HOLD_USED:X}
+    jsr 0x{drawhold:X}
+    movem.l (%sp)+,%d0-%d7/%a0-%a6
+9:  rts
+""", why="1P Plus: the hold emptied as a floor is %s" % what)
+        rom.write(at, jsr(empty), expect=bytes.fromhex("1D7C%04X006C" % sub),
+                  why="a floor %s: the hold emptied, as NEXT is (1P Plus)" % what)
+    old = bytes.fromhex("317C00200004" "30BC73A3" "4EB9")
+    hit = rom.data.find(old, 0x30600)
+    assert hit > 0 and rom.data.find(old, hit + 2) < 0, "patch 580's HOLD label routine"
+    rom.write(hit + 8, (0x7000 + 29 * 32 + 31).to_bytes(2, "big"), expect=bytes.fromhex("73A3"),
+              why="patch 100's old HOLD word: always to the hidden row 31 (1P Plus)")
+
+
+COIN_CUT = 0x10CFFC             # spare RAM (between patch 580's KEPT, to 0x10CFFB, and REHEARSE): 1 = the title's
+                                # build-up is to be cut (the first coin restarted it)
+
+
+def mvs_first_coin(rom):
+    """MVS: the first coin on the title (no credits before) had no coin sound and started the title over. The BIOS
+    then calls the game's coin routine (it sets 0x10054F bit 0: the main loop plays sound 0x7F) and moves the game
+    from the attract to the title, calling the game's start again (requests 2 and 3 share it, 0x115C): it clears the
+    work RAM, the coin's flag with it, and runs the title from the top. Later coins come while it's already the title,
+    so they only play the sound. Now the start keeps the coin's flag across its clear (in d1, which the clear
+    doesn't use) and, when it was a coin, cuts the logo's build-up as a button press does (patch 050: straight to
+    the finished title, without the whoosh) - a moment's blink to the same title, with the coin's sound."""
+    coin_flag, sound, request = 0x10054F, 0x10054C, 0x10FDAE
+    before, after = 0x11D0, 0x11F8                      # lea 0x100100,a0 (the clear) / move.b #7,sound (after it)
+    keep = rom.place_code(f"""
+    move.b 0x{coin_flag:X},%d1
+    lea 0x100100,%a0
+    rts
+""", why="MVS first coin: the coin's flag kept across the start's RAM clear")
+    rom.write(before, jsr(keep), expect=bytes.fromhex("41F900100100"), why="the start's RAM clear: the coin's flag kept")
+    back = rom.place_code(f"""
+    move.b #7,0x{sound:X}
+    btst #0,%d1
+    beq.s 9f
+    cmp.b #3,0x{request:X}              | (the title with credits: the BIOS's request after a coin)
+    bne.s 9f
+    bset #0,0x{coin_flag:X}
+    move.b #1,0x{COIN_CUT:X}
+9:  rts
+""", why="MVS first coin: the coin's sound, and the build-up cut")
+    rom.write(after, jsr(back) + bytes.fromhex("4E71"), expect=bytes.fromhex("13FC00070010054C"),
+              why="the start after its RAM clear: the first coin's sound and the build-up cut (MVS)")
+    attract = 0x6F98                                    # jsr <patch 050's skip, and the chain before it>
+    assert rom.u16(attract) == 0x4EB9
+    prev = rom.u32(attract + 2)
+    cut = rom.place_code(f"""
+    jsr 0x{prev:X}
+    tst.b 0x{COIN_CUT:X}
+    beq.s 9f
+    cmp.b #4,240(%a6)                   | the build-up: steps 4-8
+    blo.s 9f
+    clr.b 0x{COIN_CUT:X}
+    cmp.b #8,240(%a6)
+    bhi.s 9f
+    move.b #8,240(%a6)                  | (as patch 050: step 8 with 3 frames left)
+    move.w #3,232(%a6)
+9:  rts
+""", why="MVS first coin: the title's build-up cut")
+    rom.write(attract, jsr(cut), expect=jsr(prev), why="attract dispatcher: the build-up cut after the first coin (MVS)")
+    whoosh = 0x7328                                     # jsr <no_whoosh_when_the_build_up_is_skipped's code> + nops
+    assert rom.u16(whoosh) == 0x4EB9
+    prev = rom.u32(whoosh + 2)
+    quiet = rom.place_code(f"""
+    tst.b 0x{COIN_CUT:X}
+    beq.s 9f
+    rts                                | (the build-up is about to be cut: no whoosh)
+9:  jmp 0x{prev:X}
+""", why="MVS first coin: no build-up whoosh")
+    rom.write(whoosh, jsr(quiet), expect=jsr(prev), why="attract step 3's whoosh: not before the first coin's cut (MVS)")
+
+
+def bank_clears_only_in_the_vblank(rom):
+    """Seen on the Analogue Pocket: a dotted line across the top of the 1P Plus how-to-play, and its first frames
+    washed out. This patch's two second-bank clears (the how-to-play's, a piece a frame through its first 16 frames;
+    the halfway select's) have to show that bank while they write it - fine in the vblank, but when a frame's work
+    runs long the vblank code runs late (MAME: line 6 of the picture, once, at the how-to-play's start) and the bank's
+    leftover colours show on those lines. Each clear now checks the video chip's line counter (0x3C0006, bits 7-15)
+    first, and while the picture is being drawn it does nothing this frame ("not done yet" - the next frame does it).
+    In the vblank: the counter at 0x1F0 or more, or under 0x108 (the picture starts at 0x110; a piece takes ~5 lines)."""
+    for limit, what in ((16, "the how-to-play's"), (8, "the halfway select's")):
+        hits = [h for h in range(0x30600, len(rom.data) - 12, 2)
+                if rom.u32(h) == 0x70001039 and rom.u16(h + 8) == 0x0C00 and rom.u16(h + 10) == limit
+                and rom.data[h + 12] == 0x64 and rom.u32(h + 14) == 0x13C0003A and rom.u16(h + 18) == 0x000F]
+        # (moveq #0,d0 ; move.b <count>,d0 ; cmp.b #limit,d0 ; bhs.s ; move.b d0,0x3A000F - the bank shown)
+        assert len(hits) == 1, "%s bank clear: %d found" % (what, len(hits))
+        at = hits[0]
+        count = rom.u32(at + 4)
+        guard = rom.place_code(f"""
+    move.w 0x3C0006,%d0
+    lsr.w #7,%d0
+    cmp.w #0x1F0,%d0
+    bhs.s 1f
+    cmp.w #0x108,%d0
+    blo.s 1f
+    addq.l #4,%sp                      | the picture's being drawn: back to the clear's caller, "not done yet"
+    moveq #1,%d0
+    rts
+1:  moveq #0,%d0
+    move.b 0x{count:X},%d0
+    rts
+""", why="%s second-bank clear: only in the vblank" % what)
+        rom.write(at, jsr(guard) + bytes.fromhex("4E71"), expect=bytes(rom.data[at:at + 8]),
+                  why="%s second-bank clear: the line checked first" % what)
+
+
+def colours_never_while_drawn(rom):
+    """Seen on the Analogue Pocket: static near the top of the screen on the 1P Plus how-to-play. Colours written
+    while the picture is drawn show as speckles on real hardware (not in MAME). Found in MAME by watching every
+    colour write against the line being drawn (0x3C0006), over 10 test recordings:
+      * the vblank's colour code (this patch's colours, patch 550's shadow, 580's how-to-play colours, 390's ghost
+        and meter, the obstacles' shades) runs late when a frame's work overruns (the how-to-play's start, scene
+        changes): picture lines 1-56. Each now checks the line first; late, it waits for the next frame (they're
+        all written every frame, or stay pending until done).
+      * two one-off writes from the main loop at scene changes (580's how-to-play colours cleared to black at its
+        end, 510's select colour): now wait for the vblank, interrupts held off for the few lines they take."""
+    LINE_CHECK = """
+    move.w 0x3C0006,%d0
+    lsr.w #7,%d0
+    cmp.w #0x100,%d0                   | the picture: lines 0x110-0x1EF (a margin: the writes take a few lines)
+    blo.s 1f
+    cmp.w #0x1F0,%d0
+    blo.s 2f
+"""
+    # (a) the starts of this patch's two vblank blocks: tst.b HOME ; bne.w <skip all> -> late: Z clear
+    starts = [h for h in range(0x30600, len(rom.data) - 16, 2)
+              if rom.u16(h) == 0x4A39 and rom.u32(h + 2) == HOME and rom.u16(h + 6) == 0x6600
+              and (rom.data[h + 10:h + 18] == bytes.fromhex("48E7F0F00C39003C")       # the select's / colours
+                   or rom.data[h + 10:h + 16] == bytes.fromhex("4A390010C036")          # the how-to-play's end
+                   and rom.u32(h + 20) == 0x48E7E0E0 and rom.u16(h + 24) == 0x1039 and rom.u32(h + 26) == HTP_STATE)]
+    assert len(starts) == 2, ["%X" % h for h in starts]
+    guard = rom.place_code(f"""
+    move.l %d0,-(%sp)
+{LINE_CHECK}
+1:  move.l (%sp)+,%d0
+    tst.b 0x{HOME:X}                   | (patch 590's "home console" flag, as the blocks read it)
+    rts
+2:  move.l (%sp)+,%d0
+    move #0,%ccr                       | (Z clear: the block skipped this frame)
+    rts
+""", why="patch 590's vblank colours: not while the picture's drawn")
+    for at in starts:
+        rom.write(at, jsr(guard), expect=bytes(rom.data[at:at + 6]), why="patch 590's vblank block: the line first")
+
+    # (b) the obstacles' shades (8 to 15 of the floor's sub-mode): its first move.w #0x2532,0x40020E
+    hits = [h for h in range(0x30600, len(rom.data) - 8, 2) if rom.data[h:h + 8] == bytes.fromhex("33FC25320040020E")]
+    assert len(hits) == 1, hits
+    shades = rom.place_code(f"""
+    move.l %d0,-(%sp)
+{LINE_CHECK}
+1:  move.l (%sp)+,%d0
+    move.w #0x2532,0x40020E
+    rts
+2:  move.l (%sp)+,%d0
+    addq.l #4,%sp                      | late: back to its caller (it's written every frame)
+    rts
+""", why="the obstacles' shades: not while the picture's drawn")
+    rom.write(hits[0], jsr(shades) + bytes.fromhex("4E71"), expect=bytes.fromhex("33FC25320040020E"),
+              why="the obstacles' shades: the line first")
+
+    # (c) patch 390's ghost / meter colours: tst.b GHOST_PENDING ; beq.s ; ... ; jsr <the shades' routine> -
+    # late: straight to that jsr (both stay pending)
+    hits = [h for h in range(0x30600, len(rom.data) - 64, 2) if rom.u16(h) == 0x4A39 and rom.u32(h + 2) == GHOST_PENDING
+            and rom.data[h + 6] == 0x67 and rom.u16(h + 8) == 0x4239 and rom.u32(h + 10) == GHOST_PENDING]
+    assert len(hits) == 1, hits
+    at = hits[0]
+    calls = [h for h in range(at, at + 0x50, 2) if rom.u16(h) == 0x4EB9 and rom.u16(h + 6) == 0x4EF9]
+    assert len(calls) == 1, calls
+    ghost = rom.place_code(f"""
+    move.l %d0,-(%sp)
+{LINE_CHECK}
+1:  move.l (%sp)+,%d0
+    tst.b 0x{GHOST_PENDING:X}
+    rts
+2:  move.l (%sp)+,%d0
+    addq.l #4,%sp
+    jmp 0x{calls[0]:X}                 | late: left pending for the next frame
+""", why="patch 390's ghost / meter colours: not while the picture's drawn")
+    rom.write(at, jsr(ghost), expect=bytes(rom.data[at:at + 6]), why="patch 390's colours: the line first")
+
+    WAIT = """
+    move.w %sr,-(%sp)
+    ori.w #0x0700,%sr                  | (interrupts held off: the vblank's own work can't push this into the picture)
+7:  move.w 0x3C0006,%d0
+    lsr.w #7,%d0
+    cmp.w #0x100,%d0
+    blo.s 8f
+    cmp.w #0x1F0,%d0
+    blo.s 7b
+8:
+"""
+    # (d) patch 580's how-to-play end: tst.b DRAWN ; beq.s ; tst.b ; bne.s ; clr.b DRAWN ; lea art_pals(pc),a0 ;
+    # 4: move.l (a0)+,d0 ; beq.s 5f ; move.l d0,a1 ; moveq #14,d1 ; clr.w (a1)+ ; addq.l #2,a0 ; dbf ; bra.s 4b ; 5:
+    drawn = 0x10CE0C
+    hits = [h for h in range(0x30600, len(rom.data) - 32, 2) if rom.u16(h) == 0x4239 and rom.u32(h + 2) == drawn
+            and rom.u16(h + 6) == 0x41FA and rom.data[h + 10:h + 18] == bytes.fromhex("2018670E2240720E")]
+    assert len(hits) == 1, hits
+    at = hits[0]
+    table = at + 8 + int.from_bytes(rom.data[at + 8:at + 10], "big", signed=True)
+    assert rom.data[at + 18:at + 28] == bytes.fromhex("4259548851C9FFFA60EE")
+    blackout = rom.place_code(f"""
+    clr.b 0x{drawn:X}
+{WAIT}
+    lea 0x{table:X},%a0
+4:  move.l (%a0)+,%d0
+    beq.s 5f
+    move.l %d0,%a1
+    moveq #14,%d1
+6:  clr.w (%a1)+
+    addq.l #2,%a0
+    dbf %d1,6b
+    bra.s 4b
+5:  move.w (%sp)+,%sr
+    add.l #{at + 28 - (at + 6)},(%sp)   | (past the old loop)
+    rts
+""", why="patch 580's how-to-play colours cleared: in the vblank")
+    rom.write(at, jsr(blackout), expect=bytes(rom.data[at:at + 6]), why="patch 580's colours cleared: in the vblank")
+
+    # (e) patch 510's select colour: move.b #1,<done> ; lea <colours>(pc),a0 ; lea 0x401E62,a1 ; moveq #13,d0 ;
+    # 1: move.w (a0)+,(a1)+ ; dbf d0,1b
+    hits = [h for h in range(0x30600, len(rom.data) - 32, 2) if rom.u32(h) == 0x13FC0001 and rom.u16(h + 8) == 0x41FA
+            and rom.data[h + 12:h + 26] == bytes.fromhex("43F900401E62700D32D851C8FFFC")]
+    assert len(hits) == 1, hits
+    at = hits[0]
+    done = rom.u32(at + 4)
+    src = at + 10 + int.from_bytes(rom.data[at + 10:at + 12], "big", signed=True)
+    select = rom.place_code(f"""
+    move.b #1,0x{done:X}
+{WAIT}
+    lea 0x{src:X},%a0
+    lea 0x401E62,%a1
+    moveq #13,%d0
+1:  move.w (%a0)+,(%a1)+
+    dbf %d0,1b
+    move.w (%sp)+,%sr
+    add.l #{at + 26 - (at + 6)},(%sp)   | (past the old copy)
+    rts
+""", why="patch 510's select colour: in the vblank")
+    rom.write(at, jsr(select) + bytes.fromhex("4E71"), expect=bytes(rom.data[at:at + 8]),
+              why="patch 510's select colour: in the vblank")
+
+
+def b_keeps_the_title_menu(rom):
+    """B closed the title's main menu (back to the blinking PRESS START) - no use to a player, and odd on the arcade
+    (the user, 2026-12-06). The main menu's input, in each of its three versions (patches 040, 080, 100 - 100's is the
+    one used since 590's "home console" checks; the others kept consistent): btst #5,d1 ; bne.w close ; btst #4,d1 ;
+    beq.w draw - each bne.w made two nops. B is still BACK inside OPTIONS; the menu still closes by its time-out."""
+    hits = [h for h in range(0x30600, len(rom.data) - 16, 2)
+            if rom.u32(h) == 0x08010005 and rom.u16(h + 4) == 0x6600 and rom.u32(h + 8) == 0x08010004
+            and rom.u16(h + 12) == 0x6700]
+    assert len(hits) == 3, ["%X" % h for h in hits]
+    for h in hits:
+        rom.write(h + 4, bytes.fromhex("4E714E71"), expect=bytes(rom.data[h + 4:h + 8]),
+                  why="the title's main menu: B no longer closes it")
 
 
 HTP_FADE = False                # the how-to-play's end: True = a fade out to black; False = a clean cut to black
