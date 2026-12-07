@@ -90,25 +90,34 @@ MERGE_GAP = 32                      # patch runs closer than this are stored as 
 
 
 ABOUT = [   # what's new: the players' READMEs and the patch kit's. (the itch page's wording)
-    "  It plays on the home console (AES) and on an arcade MVS. On the MVS, insert a coin (or set free play)",
-    "  and press Start for the title menu; each game and continue uses a credit.",
+    "  It keeps the untouched original and adds 1 PLAYER PLUS. It plays on the home console",
+    "  (AES) and on an arcade MVS. AES: press Start to jump in! MVS: insert a coin (or set free",
+    "  play) and press Start for the title menu; each game, continue or second player joining in",
+    "  uses a credit, as in the original.",
     "",
-    "  1 PLAYER PLUS, a new way to play the story:",
-    "    - A bigger well with redrawn blocks, centred, with a new score panel and gold frame.",
-    "    - Rotate both ways, hold a piece, hard drop, and a ghost piece showing where it lands",
-    "      (switch it off in the pause menu).",
-    "    - The next three pieces, a lock delay that resets when you move, smoother falling.",
-    "    - A pause menu: RESUME, GHOST ON / OFF, RESTART, QUIT.",
-    "    - Its own character select, how-to-play, gods' scenes and ending, redrawn for the new screen.",
+    "  1 PLAYER PLUS:",
+    "    - The full game that ditches the original's split screen in favor of a redesigned,",
+    "      larger, better 1 player experience.",
+    "    - A bigger well with redrawn blocks, centred on the screen, with an updated HUD.",
+    "    - Rotate both ways (A / B), hold a piece (C), hard drop (Up), and the LIGHTNING BALL on D.",
+    "    - A ghost piece shows where the falling piece will land (switch it off in the pause menu).",
+    "    - The next three pieces shown, a lock delay that gives you more time to move the fallen",
+    "      piece, and smoother animations.",
+    "    - An in-game pause menu that includes RESUME, GHOST ON / OFF, RESTART, QUIT.",
+    "    - Its own redesigned character select set in the story's world, its own how-to-play, and",
+    "      the gods' scenes and the ending redrawn for the new layout, with the gods' dialogue",
+    "      retranslated.",
     "",
-    "  For both games:",
-    "    - The Japanese Joy Joy Kid title logo, shaded, with \"Plus\" under it.",
-    "    - Boots straight to the title (the story plays if you wait). Press a button to skip the logo.",
-    "    - A title menu: 1 PLAYER PLUS, the original game, and OPTIONS (difficulty, sound test).",
-    "    - The opening story retranslated (1 PLAYER PLUS: the gods' dialogue too; the original game keeps",
-    "      SNK's English).",
-    "    - High-score names with 4 letters; the name entry has more time, digits, and B to go back.",
-    "    - Black side bars instead of gray, and fixes for flicker and streaks on real hardware.",
+    "  In every mode:",
+    "    - The Japanese Joy Joy Kid title + logo for every region, shaded, with \"Plus\" floating up",
+    "      under it.",
+    "    - Boots straight to the title (the story plays if you wait); a button skips the logo's",
+    "      build-up.",
+    "    - A title menu: ORIGINAL GAME, 1 PLAYER PLUS and OPTIONS (difficulty, and a sound test",
+    "      with the music, voices and sound effects).",
+    "    - The opening story retranslated. The original game keeps SNK's English everywhere else.",
+    "    - High-score names with 4 letters; the name entry has more time, digits, and B to go back",
+    "      a letter.",
     "",
     "  This is a beta: please report anything that looks or plays wrong.",
 ]
@@ -186,7 +195,7 @@ def packages(version, private=False):
              " your neogeo.zip. Choose another (RetroArch's log lists the ones it found).",
              "\"Romset is unknown\": %s.dat isn't in the same folder as %s.zip, or the FinalBurn Neo core is older"
              " than mid-2024. Update it with Online Updater > Update Installed Cores." % (fb, fb),
-             "Not tested in RetroArch yet: please report how it goes."]),
+             "Tested in RetroArch (FinalBurn Neo) on Android handhelds."]),
         pkg("mame", "MAME", "On a computer: Windows, Mac, Linux",
             "JoyJoyKidPlus-MAME.zip",
             [["%s/%s.zip" % (MAME_SET, MAME_SET), "zip", GAME_FILES], ["%s/neogeo.xml" % MAME_SET, "list", None]]
@@ -218,7 +227,7 @@ def packages(version, private=False):
         pkg("backbit", "BackBit Platinum", "A real Neo Geo, with the BackBit flash cart",
             "JoyJoyKidPlus-BackBit.zip",
             [["%s/%s" % (BACKBIT_FOLDER, n), "file", n] for n in GAME_FILES],
-            "BackBit Platinum MVS",
+            "BackBit Platinum cart",
             ["%s/  the game's files, ready for the cart" % BACKBIT_FOLDER,
              "README.txt  this file"],
             ["Copy the \"%s\" folder into the NeoGeo folder on the cart's SD card. Putting it inside a genre"
@@ -227,7 +236,7 @@ def packages(version, private=False):
              "Choose %s from the cart's menu." % BACKBIT_FOLDER],
             ["Copying from a Mac adds hidden \"._\" files the cart can pick up by mistake. Eject the card properly,"
              " or run dot_clean on the folder first.",
-             "Tested on a BackBit Platinum MVS in AES mode."]),
+             "Tested on a BackBit Platinum cart on a CMVS, in both AES and MVS mode."]),
         pkg("mister", "MiSTer", "The NeoGeo core, Darksoft-style folder",
             "JoyJoyKidPlus-MiSTer.zip",
             [["joyjoy/%s" % n, "darksoft", n] for n in dark],
@@ -256,7 +265,7 @@ def packages(version, private=False):
              " restarts."],
             ["The game doesn't appear: check the .json file is in Assets/ng/Mazamars312.NeoGeo/ and the game's"
              " files in Assets/ng/common/%s/." % POCKET_FOLDER,
-             "Not tested on an Analogue Pocket yet: please report how it goes."]),
+             "Tested on an Analogue Pocket (Mazamars312's Neo Geo core)."]),
     ]
 
 
@@ -551,7 +560,7 @@ Darksoft-style set (MiSTer, Analogue Pocket)
   If you have the game as a Darksoft-style folder (prom, srom, m1rom, crom0, vroma0, fpga), apply each patch from
   darksoft/ to its file the same way. The other files don't change.
 
-BackBit Platinum MVS
+BackBit Platinum cart
   Patch the MAME set's files as above and put them (no zip, no BIOS files) in a folder of their own inside
   NeoGeo/ on the card. Arcade Mode AES for the home console, MVS for the arcade.
 """
