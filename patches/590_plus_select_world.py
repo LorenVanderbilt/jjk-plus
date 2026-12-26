@@ -831,6 +831,7 @@ def apply(rom):
     b_keeps_the_title_menu(rom)
     own_game_id(rom)
     continue_scene_till_the_map(rom)
+    twinkling_stars(rom, ending_new_scene(rom, root))
 
 
 def held_piece_hidden_off_the_floor(rom):
@@ -2820,3 +2821,711 @@ def continue_scene_till_the_map(rom):
 """, why="1P Plus: 25 after CONTINUE seen as CONTINUE (patch 290's copy 0x%X)" % to)
         rom.write(stubs[to], jsr(code), expect=jsr(god),
                   why="patch 435's copy stub: 25 after CONTINUE too (1P Plus)")
+
+
+# The ending's new scene (the user's, 2026-12-25/26): after PRODUCER, the tower top rumbling in the clouds before it
+# lifts off. Its knobs:
+SCENE_FRAMES = 239              # its own frames between the dissolves (+15 in, +16 out: 4.5 s on screen)
+SCENE_STILL = 15                # frames before the clouds start moving (after the dissolve in)
+# the tower's shake (the user's pick, 2026-12-26: slight from the start, calm, building a little): 1 px nudges, left
+# and right in turn, each held SHAKE_HOLD frames, every SHAKE_SLOW frames at first, every SHAKE_FAST by frame
+# SHAKE_FULL; from SHAKE_BOB_FROM of the way, every SHAKE_BOB_EVERY-th nudge 1 px down too
+SHAKE_SLOW, SHAKE_FAST, SHAKE_FULL, SHAKE_HOLD, SHAKE_BOB_FROM, SHAKE_BOB_EVERY = 12, 7, 230, 3, 0.5, 4
+# the hills scene after it (the tower lifting off): the same shake, gentler - it's further away (the user, 2026-12-26)
+HILLS_SHAKE_SLOW, HILLS_SHAKE_FAST, HILLS_SHAKE_HOLD = 20, 12, 3   # (no bob)
+HILLS_FRAMES = 768              # the scene's timer (P1 +0x100) at its start (the lift-off at 576)
+HILLS_SHAKE_END = 250          # the scene's frame the shake stops: about 1 s after the lift-off (192) starts (the user: "not
+                                # much after it starts to move vertically")
+HILLS_TOWER = 0x019             # the lifting tower object's sprite entry: its first sprite - 1 (0x01A)
+# the distant flock (the user's: "perfect" - keep them for elsewhere too): specks crossing right to left
+BIRDS = [(0, 58, 0), (7, 54, 3), (13, 61, 5), (19, 51, 1), (24, 64, 6), (31, 56, 2), (38, 60, 4), (44, 53, 7),
+         (52, 62, 3)]                   # (x after the first, y, flap phase)
+BIRD_START, BIRD_SPEED = 236, 0.6       # the first bird's x at the scene's start (under the right panel), px a frame
+BIRD_COLOUR = (0x70, 0x84, 0xA4)
+BIRD_SHAPES = [[(0, 0), (1, 1), (2, 0)], [(0, 1), (1, 1), (2, 1)], [(0, 1), (1, 0), (2, 1)]]   # v, -, ^
+BIRD_FLAP = [0, 1, 2, 1]                # the wings' cycle, a step every BIRD_FLAP_FRAMES (+ phase * 3)
+BIRD_FLAP_FRAMES, BIRD_BOB_FRAMES = 5, 23   # (a 1 px bob, on and off, every BIRD_BOB_FRAMES (+ phase * 7))
+BIRD_SPRITES = 0x090                    # 9 sprites (behind the clouds and the tower)
+CLOUDS_GONE = 208               # frames (from the first move) for the clouds to clear the window
+CLOUDS_TRAVEL = 160             # px the clouds travel (each times its own speed)
+TOWER_ART_AT = (116, 122)       # where the tower top's art (88 x 102) sits: flush with the screen's bottom
+CLOUD_ART = "art/ending/clouds/Sprite-%04d.png"   # the user's clouds (1-3 are Aseprite files with a .png name)
+# (cloud, x, y, direction, speed) in drawing order - behind the tower, then in front (later ones in front)
+CLOUDS_BEHIND = [(5, 192, 178, 1, 1.0), (1, 92, 184, -1, 0.9), (4, 206, 196, 1, 0.7)]
+CLOUDS_FRONT = [(9, 160, 196, 1, 0.9), (3, 104, 200, -1, 1.2), (10, 142, 206, 1, 0.8), (2, 186, 204, 1, 1.1),
+                (7, 96, 216, -1, 1.3), (6, 190, 217, 1, 1.3), (8, 168, 190, 1, 0.9), (8, 120, 213, -1, 0.7)]
+SCENE_SPRITES = (0x0A0, 0x0B0, 0x0C0)   # the behind clouds, the tower, the front clouds (0x07B-0x10F: never
+                                        # written through the ending - VRAM census 2026-12-26)
+PANELS, PANEL_COPIES, PANEL_ROWS = 0x00A, 0x0E0, 14   # the side panels (patch 130: P2's wall sprites 0x00A-0x011,
+                                        # just after the sky - so in front of nothing new) copied in front of the
+                                        # clouds while the scene is up (8 sprites, 14 rows)
+CLOUD_PALETTE = 0x9A            # (empty in the game's colour table, which the title loads; no patch uses it)
+SCENE_RAM = 0x10D800            # spare RAM (0x10D700 on: never written - a RAM census)
+PLUS_SHIFT = 88                 # patch 110: P1's sprite chains (below 0x135) moved right in 1 PLAYER PLUS
+SCENE_TOWER = 50                  # the picture (6 x 7, palette B5 - the lifting tower's; never drawn by the game)
+
+
+def read_art(path):
+    """A picture's pixels as rows of ((r, g, b), alpha): a PNG, or an Aseprite file (RGBA, its first frame)."""
+    import struct, zlib
+    from png_tiles import read_rgba
+    data = open(path, "rb").read()
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return read_rgba(path)
+    assert struct.unpack_from("<H", data, 4)[0] == 0xA5E0, "%s: neither a PNG nor an Aseprite file" % path
+    w, h, depth = struct.unpack_from("<HHH", data, 8)
+    assert depth == 32, "%s: an RGBA Aseprite file, please" % path
+    img = [[((0, 0, 0), 0) for _ in range(w)] for _ in range(h)]
+    off = 128
+    _, _, oldn, _, _, newn = struct.unpack_from("<IHHH2sI", data, off)
+    c = off + 16
+    for _ in range(newn or oldn):
+        size, kind = struct.unpack_from("<IH", data, c)
+        if kind == 0x2005:                                  # a cel: x, y, then its pixels (raw or zlib)
+            _, x0, y0, _, ct = struct.unpack_from("<HhhBH", data, c + 6)
+            if ct in (0, 2):
+                cw, ch = struct.unpack_from("<HH", data, c + 22)
+                px = data[c + 26:c + size]
+                if ct == 2:
+                    px = zlib.decompress(px)
+                for j in range(ch):
+                    for i in range(cw):
+                        r, g, b, a = px[(j * cw + i) * 4:(j * cw + i) * 4 + 4]
+                        if a and 0 <= x0 + i < w and 0 <= y0 + j < h:
+                            img[y0 + j][x0 + i] = ((r, g, b), a)
+        c += size
+    return img
+
+
+def ending_new_scene(rom, root):
+    """The ending in 1 PLAYER PLUS, in the user's new order (2026-12-26): the balloons, PRODUCER, the NEW scene,
+    PLANNER, PROGRAMER, the tower on the hills, DESIGNER, SOUND, the tower in the sky, SPECIAL THANKS, PLUS VERSION,
+    the night sky... The ending (P1 sub-mode 26) runs a list of steps (0x90A4: P1 +0x102 the step): a scene's set-up,
+    its run, which ends it with the dissolve (+0x79 = 31: 16 frames of dots in, the next step run once, 15 out - the
+    game held meanwhile); a credits break's black (0x94DC), then a page a step (256 frames each, the message number
+    +0x104 counting up 2 a page - so the pages keep their order; 0x950A goes on to the next page, 0x9584 ends the
+    break with the dissolve). Here the dispatcher (0x9096) takes a longer list of our own in 1 PLAYER PLUS - from the
+    ending's first step on (a flag), so a save from the middle of an old ending carries on with the old list.
+    The new scene: the sky (picture 105, as the hills scene draws it), the tower top (picture 50) and the user's
+    clouds on sprites the ending never touches; each frame its positions go through the game's own sprite set-up
+    list (0x100100: written in the vblank), as the game's scenes do theirs. The clouds' colours: palette 0x9A, empty
+    in the game's colour table - put there, so the title's start (0x7068: all 256 palettes from the table) loads them
+    with the rest; nothing runs each frame (a per-frame check moved recorded tests' timing). A save from before this
+    build hasn't been through that title: a flag set at the title's start says the colours are in, and without it the
+    scene's set-up writes them itself (under the dissolve's black). See the knobs above."""
+    import os
+    from patchlib import jmp
+    from png_tiles import rgb_to_neo
+    DISPATCH, OLD_STEPS = 0x9096, 0x90A4
+    assert bytes(rom.data[DISPATCH:DISPATCH + 14]) == bytes.fromhex("7000102E0102E548207B00044ED0"), "dispatcher"
+    old = [rom.u32(OLD_STEPS + 4 * i) for i in range(18)]
+    assert old[:14] + old[15:] == [0x90EC, 0x9182, 0x94DC, 0x950A, 0x9584, 0x919A, 0x9222, 0x94DC, 0x950A, 0x9584,
+                                   0x9284, 0x9318, 0x94DC, 0x950A, 0x9344, 0x93A6, 0x949C], "the ending's steps"
+    plus_version = old[14]                  # patch 520's: SPECIAL THANKS, then the PLUS VERSION page
+    NEW, LOADED, RUN, HOFF = SCENE_RAM, SCENE_RAM + 1, SCENE_RAM + 2, SCENE_RAM + 4
+
+    # the tower top: where its art is in the picture (6 x 7 squares)
+    p = rom.u32(PICTURES + 4 * SCENE_TOWER)
+    cols, rows = rom.u16(p) + 1, rom.u16(p + 2) + 1
+    assert (cols, rows) == (6, 7), "picture %d: %dx%d" % (SCENE_TOWER, cols, rows)
+    xs, ys = [], []
+    for c in range(cols):
+        for r in range(rows):
+            t, a = rom.u16(p + 4 + 4 * (c * rows + r)), rom.u16(p + 6 + 4 * (c * rows + r))
+            if t == 0x00FF and not a:
+                continue
+            px = rom.sprite_tile(t | (a >> 4 & 15) << 16)
+            for y in range(16):
+                for x in range(16):
+                    if px[15 - y if a & 2 else y][15 - x if a & 1 else x]:
+                        xs.append(c * 16 + x)
+                        ys.append(r * 16 + y)
+    assert (max(xs) - min(xs) + 1, max(ys) - min(ys) + 1) == (88, 102), "the tower top's art"
+    tower_x, tower_y = TOWER_ART_AT[0] - min(xs), TOWER_ART_AT[1] - min(ys)
+
+    # the clouds' tiles and colours
+    arts, colours = {}, []
+    for n in sorted({c[0] for c in CLOUDS_BEHIND + CLOUDS_FRONT}):
+        arts[n] = read_art(os.path.join(root, CLOUD_ART % n))
+        for row in arts[n]:
+            for rgb, a in row:
+                if a and rgb not in colours:
+                    colours.append(rgb)
+    for c in [BIRD_COLOUR] + [c for s in TWINKLES for c in s["colours"]]:   # (the twinkles' too: same palette)
+        if c not in colours:
+            colours.append(c)
+    assert len(colours) <= 15, "the clouds, birds and twinkles: %d colours (15 at most)" % len(colours)
+    bird_tiles = []
+    for shape in BIRD_SHAPES:
+        px = [[0] * 16 for _ in range(16)]
+        for x, y in shape:
+            px[y][x] = colours.index(BIRD_COLOUR) + 1
+        t_ = rom.add_sprite_tile(px, why="the ending's new scene: a distant bird")
+        bird_tiles.append((t_ & 0xFFFF, CLOUD_PALETTE << 8 | (t_ >> 16 & 15) << 4))
+    palette = [rgb_to_neo(c) for c in colours] + [0] * (15 - len(colours))
+    chains, tiles = [], []                  # (first sprite, count, rows, x, y, direction, speed * 64, width)
+    for group, first in ((CLOUDS_BEHIND, SCENE_SPRITES[0]), (CLOUDS_FRONT, SCENE_SPRITES[2])):
+        for n, x, y, d, v in group:
+            art = arts[n]
+            w, h = len(art[0]), len(art)
+            count, crows = (w + 15) // 16, (h + 15) // 16
+            for c in range(count):
+                words = []
+                for r in range(crows):
+                    px = [[(colours.index(art[r * 16 + j][c * 16 + i][0]) + 1
+                            if r * 16 + j < h and c * 16 + i < w and art[r * 16 + j][c * 16 + i][1] else 0)
+                           for i in range(16)] for j in range(16)]
+                    t = rom.add_sprite_tile(px, why="the ending's new scene: cloud %d" % n, share=True)
+                    words += [t & 0xFFFF, CLOUD_PALETTE << 8 | (t >> 16 & 15) << 4]
+                tiles.append(((first + c) * 64, words))
+            chains.append((first, count, crows, x, y, d, round(v * 64), w))
+            first += count
+    assert chains[len(CLOUDS_BEHIND) - 1][0] + chains[len(CLOUDS_BEHIND) - 1][1] <= SCENE_SPRITES[1]
+    assert chains[-1][0] + chains[-1][1] <= PANEL_COPIES and PANEL_COPIES + 8 <= 0x10F
+
+    # each frame of the run: the tower's shake, how far the clouds have gone, the birds (as the mock-up: its frame n
+    # is the run's r + 15 - the dissolve in shows the run's first frame)
+    shake, n, k = [(0, 0)] * (SCENE_FRAMES + 31), 0, 0
+    while n < len(shake):
+        f_ = min(1.0, n / SHAKE_FULL)
+        bob = 1 if f_ > SHAKE_BOB_FROM and k % SHAKE_BOB_EVERY == SHAKE_BOB_EVERY - 1 else 0
+        for j in range(SHAKE_HOLD):
+            if n + j < len(shake):
+                shake[n + j] = (1 if k % 2 == 0 else -1, bob)
+        n += round(SHAKE_SLOW - (SHAKE_SLOW - SHAKE_FAST) * f_)
+        k += 1
+    frames = []
+    for r in range(SCENE_FRAMES):
+        n = r + 15
+        dx, dy = shake[n]
+        t = min(max(0, r - SCENE_STILL), CLOUDS_GONE)
+        row = [dx & 255, dy, int(CLOUDS_TRAVEL * (t / CLOUDS_GONE) ** 1.7), int(n * BIRD_SPEED)]
+        for _, _, ph in BIRDS:
+            row.append(BIRD_FLAP[((n + ph * 3) // BIRD_FLAP_FRAMES) % 4] | (((n + ph * 7) // BIRD_BOB_FRAMES) % 2) << 2)
+        frames.append(tuple(row))
+    ROW = len(frames[0])
+    hills, n, k = [0] * HILLS_FRAMES, 0, 0
+    while n < HILLS_SHAKE_END:
+        for j in range(HILLS_SHAKE_HOLD):
+            if n + j < HILLS_SHAKE_END:
+                hills[n + j] = (1 if k % 2 == 0 else -1) & 255
+        n += round(HILLS_SHAKE_SLOW - (HILLS_SHAKE_SLOW - HILLS_SHAKE_FAST) * min(1.0, n / HILLS_FRAMES))
+        k += 1
+    hills_s = "".join("    .byte %s\n" % ", ".join(str(b) for b in hills[i:i + 16]) for i in range(0, HILLS_FRAMES, 16))
+
+    pos = lambda y: "((496 - %d) & 0x1FF) << 7" % y
+    steps = [old[0], old[1], old[2], old[4], "setup", "run", "hide", old[3], old[4], "hills_setup", "hills_run",
+             old[7], old[8], old[9], old[10], old[11], old[12], plus_version, old[15], old[16], old[17]]
+    LIST_ENTRY = 0x2790                     # a0 = the sprite set-up list's next entry (d0 used)
+    steps_s = "".join("    .long %s\n" % (s if isinstance(s, str) else "0x%X" % s) for s in steps)
+    chains_s = "".join("    .word 0x%X, %d, %d, %d, %d, %d, %d, %d\n" % c for c in chains)
+    tiles_s = "".join("    .word 0x%X, %d, %s\n" % (a, len(ws) - 1, ", ".join("0x%X" % x for x in ws))
+                      for a, ws in tiles)
+    frames_s = "".join("    .byte %s\n" % ", ".join(str(b) for b in f) for f in frames)
+    birds_s = "".join("    .word %d, %d\n" % (BIRD_START + ox - PLUS_SHIFT, 496 - y) for ox, y, _ in BIRDS)
+    bird_tiles_s = "".join("    .word 0x%X, 0x%X\n" % bt for bt in bird_tiles)
+    code = rom.place_code(f"""
+dispatch:                              | the ending's steps (0x9096): ours in 1 PLAYER PLUS
+    moveq #0,%d0
+    move.b 0x102(%a6),%d0
+    tst.b 0x{PLUS:X}
+    beq.s 8f
+    tst.b %d0
+    bne.s 1f
+    move.b #1,0x{NEW:X}                | the ending's first step: the new order from here on
+1:  tst.b 0x{NEW:X}
+    beq.s 8f
+    lsl.w #2,%d0
+    lea steps(%pc),%a0
+    move.l (%a0,%d0.w),%a0
+    jmp (%a0)
+8:  lsl.w #2,%d0
+    lea 0x{OLD_STEPS:X},%a0
+    move.l (%a0,%d0.w),%a0
+    jmp (%a0)
+
+setup:                                 | the new scene's set-up (in the dissolve, under its black)
+    moveq #88,%d0                      | the frame round the scene, the sky (as the hills scene)
+    moveq #2,%d1
+    jsr 0x8E7C
+    moveq #105,%d0
+    moveq #6,%d1
+    jsr 0x8E7C
+    lea 0x3C0000,%a4                   | the side panels' copies in front (their tiles, then SCB2-4)
+    move.w #1,4(%a4)
+    move.w #{PANELS * 64},%d4
+    move.w #{PANEL_COPIES * 64},%d5
+    moveq #7,%d6
+10: move.w %d4,%d2
+    move.w %d5,%d3
+    moveq #{PANEL_ROWS * 2 - 1},%d7
+11: bsr copy_word
+    dbf %d7,11b
+    add.w #64,%d4
+    add.w #64,%d5
+    dbf %d6,10b
+    move.w #0x{0x8000 + PANELS:X},%d4
+    move.w #0x{0x8000 + PANEL_COPIES:X},%d5
+    moveq #2,%d6
+12: move.w %d4,%d2
+    move.w %d5,%d3
+    moveq #7,%d7
+13: bsr copy_word
+    dbf %d7,13b
+    add.w #0x200,%d4
+    add.w #0x200,%d5
+    dbf %d6,12b
+    moveq #{SCENE_TOWER},%d0             | the tower top
+    move.w #{SCENE_SPRITES[1] * 64},%d1
+    jsr 0x8EBA
+    lea 0x3C0000,%a4                   | the clouds' tiles
+    move.w #1,4(%a4)
+    lea cloud_tiles(%pc),%a0
+2:  move.w (%a0)+,%d0
+    beq.s 4f
+    move.w (%a0)+,%d7
+    move.w %sr,-(%sp)
+    ori.w #0x0700,%sr
+    move.w %d0,(%a4)
+    nop
+    nop
+3:  move.w (%a0)+,2(%a4)
+    nop
+    dbf %d7,3b
+    move.w (%sp)+,%sr
+    bra.s 2b
+4:  clr.w 0x{RUN:X}
+    tst.b 0x{LOADED:X}                 | the clouds' colours: loaded with the title's (a save from before: here)
+    bne.s 5f
+    lea 0x{0x400000 + CLOUD_PALETTE * 32 + 2:X},%a0
+    lea colours(%pc),%a1
+    moveq #14,%d0
+6:  move.w (%a1)+,(%a0)+
+    dbf %d0,6b
+5:  bsr.w place
+    addq.b #1,0x102(%a6)
+    rts
+
+hills_setup:                           | the hills scene: its tower's shake from nothing
+    clr.w 0x{HOFF:X}
+    jmp 0x{old[5]:X}
+hills_run:                             | the hills scene's step, then its tower's x nudged (by the change only)
+    jsr 0x{old[6]:X}
+    movem.l %d0-%d2/%a0-%a1,-(%sp)
+    move.w #{HILLS_FRAMES},%d0
+    sub.w 0x100(%a6),%d0
+    bcs.s 9f
+    cmp.w #{HILLS_FRAMES},%d0
+    bhs.s 9f
+    lea hills_shake(%pc),%a0
+    move.b (%a0,%d0.w),%d1
+    ext.w %d1
+    move.l 0x38(%a6),%a1               | the tower's object (of the 6)
+    moveq #5,%d2
+1:  move.l (%a1),%a0
+    cmp.w #{HILLS_TOWER},(%a0)
+    beq.s 2f
+    lea 0x100(%a1),%a1
+    dbf %d2,1b
+    bra.s 9f
+2:  move.w %d1,%d0
+    sub.w 0x{HOFF:X},%d0
+    add.w %d0,0x0C(%a1)
+    move.w %d1,0x{HOFF:X}
+9:  movem.l (%sp)+,%d0-%d2/%a0-%a1
+    rts
+
+copy_word:                             | VRAM d2 -> d3 (both moved on 1)
+    move.w %sr,-(%sp)
+    ori.w #0x0700,%sr
+    move.w %d2,(%a4)
+    nop
+    nop
+    nop
+    move.w 2(%a4),%d0
+    move.w %d3,(%a4)
+    nop
+    nop
+    move.w %d0,2(%a4)
+    move.w (%sp)+,%sr
+    addq.w #1,%d2
+    addq.w #1,%d3
+    rts
+
+run:                                   | each frame
+    addq.w #1,0x{RUN:X}
+    cmp.w #{SCENE_FRAMES},0x{RUN:X}
+    blo.w place
+    move.b #31,0x79(%a6)               | the end: the dissolve, as each scene
+    addq.b #1,0x102(%a6)
+    rts
+
+place:                                 | this frame's positions, through the sprite set-up list
+    movem.l %d0-%d7/%a0-%a3,-(%sp)
+    move.w 0x{RUN:X},%d0
+    mulu #{ROW},%d0
+    lea frames(%pc),%a2
+    adda.w %d0,%a2
+    move.l %a2,-(%sp)
+    move.b (%a2)+,%d4
+    ext.w %d4
+    move.b (%a2)+,%d5
+    ext.w %d5
+    moveq #0,%d3
+    move.b (%a2),%d3                   | how far the clouds have gone
+    jsr 0x{LIST_ENTRY:X}               | the tower top
+    move.w #{SCENE_SPRITES[1] - 1},(%a0)+
+    move.w #0x0FFF,(%a0)+
+    move.w #5,(%a0)+
+    move.w #{tower_x - PLUS_SHIFT},%d0       | (patch 110 moves P1's chains right 88 px)
+    add.w %d4,%d0
+    and.w #0x1FF,%d0
+    lsl.w #7,%d0
+    move.w %d0,(%a0)+
+    move.w #{496 - tower_y},%d0
+    sub.w %d5,%d0
+    and.w #0x1FF,%d0
+    lsl.w #7,%d0
+    or.w #7,%d0
+    move.w %d0,(%a0)+
+    lea chains(%pc),%a3
+    moveq #{len(chains) - 1},%d7
+5:  move.w %d3,%d4                     | the cloud's way: x out, y up an 8th as much
+    mulu 12(%a3),%d4
+    lsr.l #6,%d4
+    move.w %d4,%d5
+    lsr.w #3,%d5
+    tst.w 10(%a3)
+    bpl.s 6f
+    neg.w %d4
+6:  add.w 6(%a3),%d4
+    neg.w %d5
+    add.w 8(%a3),%d5
+    jsr 0x{LIST_ENTRY:X}
+    move.w (%a3),%d0
+    subq.w #1,%d0
+    move.w %d0,(%a0)+
+    move.w #0x0FFF,(%a0)+
+    move.w 2(%a3),%d0
+    subq.w #1,%d0
+    move.w %d0,(%a0)+
+    move.w %d4,%d0                     | out of the window: hidden
+    add.w 14(%a3),%d0
+    cmp.w #92,%d0
+    ble.s 7f
+    cmp.w #228,%d4
+    bge.s 7f
+    sub.w #{PLUS_SHIFT},%d4
+    and.w #0x1FF,%d4
+    lsl.w #7,%d4
+    move.w %d4,(%a0)+
+    move.w #496,%d0
+    sub.w %d5,%d0
+    and.w #0x1FF,%d0
+    lsl.w #7,%d0
+    or.w 4(%a3),%d0
+    move.w %d0,(%a0)+
+    bra.s 8f
+7:  clr.l (%a0)+
+8:  lea 16(%a3),%a3
+    dbf %d7,5b
+    move.l (%sp)+,%a2                  | the birds: x from the flock's way, each its wings and bob
+    moveq #0,%d3
+    move.b 3(%a2),%d3
+    addq.l #4,%a2
+    lea birds(%pc),%a3
+    lea 0x3C0000,%a4
+    move.w #1,4(%a4)
+    move.w #{BIRD_SPRITES * 64},%d6
+    moveq #{len(BIRDS) - 1},%d7
+9:  jsr 0x{LIST_ENTRY:X}
+    move.w %d6,%d0
+    lsr.w #6,%d0
+    subq.w #1,%d0
+    move.w %d0,(%a0)+
+    move.w #0x0FFF,(%a0)+
+    clr.w (%a0)+
+    move.w (%a3)+,%d0
+    sub.w %d3,%d0
+    and.w #0x1FF,%d0
+    lsl.w #7,%d0
+    move.w %d0,(%a0)+
+    moveq #0,%d1
+    move.b (%a2)+,%d1
+    move.w %d1,%d2
+    lsr.w #2,%d2                       | (the bob)
+    move.w (%a3)+,%d0
+    sub.w %d2,%d0
+    and.w #0x1FF,%d0
+    lsl.w #7,%d0
+    or.w #1,%d0
+    move.w %d0,(%a0)+
+    and.w #3,%d1                       | the wings: the sprite's tile
+    lsl.w #2,%d1
+    lea bird_tiles(%pc),%a1
+    adda.w %d1,%a1
+    move.w %sr,-(%sp)
+    ori.w #0x0700,%sr
+    move.w %d6,(%a4)
+    nop
+    nop
+    move.w (%a1)+,2(%a4)
+    nop
+    move.w (%a1),2(%a4)
+    move.w (%sp)+,%sr
+    add.w #64,%d6
+    dbf %d7,9b
+    movem.l (%sp)+,%d0-%d7/%a0-%a3
+    rts
+
+hide:                                  | after the scene (in the dissolve): its sprites hidden, then the black
+    jsr 0x{LIST_ENTRY:X}
+    move.w #{SCENE_SPRITES[1] - 1},(%a0)+
+    move.w #0x0FFF,(%a0)+
+    move.w #5,(%a0)+
+    clr.l (%a0)+
+    lea chains(%pc),%a3
+    moveq #{len(chains) - 1},%d7
+1:  jsr 0x{LIST_ENTRY:X}
+    move.w (%a3),%d0
+    subq.w #1,%d0
+    move.w %d0,(%a0)+
+    move.w #0x0FFF,(%a0)+
+    move.w 2(%a3),%d0
+    subq.w #1,%d0
+    move.w %d0,(%a0)+
+    clr.l (%a0)+
+    lea 16(%a3),%a3
+    dbf %d7,1b
+    moveq #{len(BIRDS) - 1},%d7        | the birds
+    move.w #{BIRD_SPRITES - 1},%d1
+3:  jsr 0x{LIST_ENTRY:X}
+    move.w %d1,(%a0)+
+    move.w #0x0FFF,(%a0)+
+    clr.w (%a0)+
+    clr.l (%a0)+
+    addq.w #1,%d1
+    dbf %d7,3b
+    moveq #1,%d7                       | the panels' copies
+    move.w #{PANEL_COPIES - 1},%d1
+2:  jsr 0x{LIST_ENTRY:X}
+    move.w %d1,(%a0)+
+    move.w #0x0FFF,(%a0)+
+    move.w #3,(%a0)+
+    clr.l (%a0)+
+    addq.w #4,%d1
+    dbf %d7,2b
+    jmp 0x94DC
+
+    .even
+steps:
+{steps_s}
+chains:                                | first sprite, count, rows, x, y, direction, speed * 64, width
+{chains_s}
+cloud_tiles:                           | VRAM address, words - 1, the words (tile, attributes)
+{tiles_s}
+    .word 0
+colours:
+    .word {", ".join("0x%04X" % w for w in palette)}
+birds:                                 | x at the start (less patch 110's shift), the SCB3 y
+{birds_s}
+hills_shake:                           | the hills scene's tower: x, each frame of its timer
+{hills_s}
+    .even
+bird_tiles:                            | v, -, ^ (tile, attributes)
+{bird_tiles_s}
+frames:                                | each frame: the tower's x, y shake, the clouds' way
+{frames_s}
+    .even
+""", why="1P Plus ending: the new order, the new scene (the tower top rumbling in the clouds)")
+    dispatch = code
+    rom.write(DISPATCH, jmp(dispatch), expect=bytes.fromhex("7000102E0102"),
+              why="the ending's steps: the new order and scene (1P Plus)")
+
+    rom.write(GAME_COLOURS + 32 * CLOUD_PALETTE + 2, b"".join(w.to_bytes(2, "big") for w in palette),
+              expect=bytes(30), why="the game's colour table: the ending's new scene's clouds (an empty palette)")
+    TITLE_START = 0x7068                    # jsr <an earlier patch's> (attract step 0: all the colours loaded)
+    assert rom.u16(TITLE_START) == 0x4EB9
+    prev = rom.u32(TITLE_START + 2)
+    loaded = rom.place_code(f"""
+    move.b #1,0x{LOADED:X}             | the colour table loaded (the clouds' colours with it)
+    jmp 0x{prev:X}
+""", why="1P Plus ending, the new scene: the clouds' colours known to be loaded")
+    rom.write(TITLE_START, jsr(loaded), expect=jsr(prev), why="the title's start: the clouds' colours loaded")
+    return dispatch, colours, palette
+
+
+# Twinkling stars (the user's, 2026-12-26, from mock-ups): now and then a star in a night sky sparkles - its centre
+# white, the cross bright, then a pixel longer each way, and back. Its knobs:
+TWINKLE = [0] * 6 + [1] * 11 + [0] * 6  # a twinkle, frame by frame: 0 the small sparkle, 1 the bigger (the user's pick)
+TWINKLE_SPRITE = 0x0F8          # (free in the god's scene and the ending - VRAM census; in front of the skies)
+TWINKLES = [
+    # the Sun God's scene with both kids (level 120): its night sky's stars, one at a time, 1.5-3 s apart, never the
+    # same twice running; the schedule repeats while the god talks
+    dict(stars=[(112, 54), (220, 61), (103, 77), (210, 45)],       # (x, y on screen: the star's centre)
+         colours=[(255, 255, 255), (176, 216, 255), (65, 152, 247)],   # centre, arms, the bigger frame's tips
+         events=[(30, 0), (150, 1), (260, 2), (420, 3), (520, 0), (680, 2), (790, 1), (940, 3)],   # (frame, star)
+         repeat=1080),
+    # the ending's night sky panning down to the desert: stars as they are before the pan (they move up with it); the
+    # frames count from the pan step's start (the sky starts moving at 64: 1 px every 2 frames), the first just
+    # before it moves, the last as the low star leaves the top
+    dict(stars=[(126, 82), (196, 180), (192, 74), (127, 212)],
+         colours=[(255, 255, 255), (211, 211, 255), (169, 169, 255)],
+         events=[(48, 0), (118, 1), (198, 2), (308, 1), (446, 3)],
+         repeat=0),
+]
+
+
+def twinkling_stars(rom, ending):
+    """The twinkles (see the knobs above), on one sprite in front of the sky, its place through the sprite set-up
+    list. Its colours are in the clouds' palette (0x9A - see ending_new_scene: loaded with the title's; a save from
+    before that loads them itself). The god's scene: sub-mode 16's handler (the table 0x19F6) is wrapped - the
+    sparkle runs only in 1 PLAYER PLUS at level 120 while the god talks (its state +0x7A = 3), and is put away when
+    that ends. The ending's pan: its two steps (the night's set-up, the pan) in our step list wrapped, the stars'
+    height following the pan's scroll (P1 +0x5C: 496 at the start, + 1 a px)."""
+    from patchlib import jmp
+    dispatch, colours, palette = ending
+    LOADED = SCENE_RAM + 1
+    T_GOD, T_PAN, SHOWN = SCENE_RAM + 8, SCENE_RAM + 10, SCENE_RAM + 12
+    LIST_ENTRY, SUB_TABLE, LEVEL, SUB, STATE, SCROLL = 0x2790, 0x19F6, 0x100906, 0x10066C, 0x10067A, 0x10065C
+    GOD_SCENE, NIGHT_SETUP, NIGHT_PAN = 0x5C0A, 0x9344, 0x93A6
+    assert rom.u32(SUB_TABLE + 4 * 16) == GOD_SCENE
+
+    tiles = []
+    for s in TWINKLES:
+        centre, arm, tip = (colours.index(c) + 1 for c in s["colours"])
+        for big in (0, 1):
+            px = [[0] * 16 for _ in range(16)]
+            px[2][2] = centre
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                px[2 + dy][2 + dx] = arm
+                if big:
+                    px[2 + 2 * dy][2 + 2 * dx] = tip
+            t = rom.add_sprite_tile(px, why="twinkling stars: a sparkle")
+            tiles.append((t & 0xFFFF, CLOUD_PALETTE << 8 | (t >> 16 & 15) << 4))
+    tables = ""
+    for n, s in enumerate(TWINKLES):
+        assert all(a < b for (a, _), (b, _) in zip(s["events"], s["events"][1:])), "twinkles in order, please"
+        assert all(b - a >= len(TWINKLE) for (a, _), (b, _) in zip(s["events"], s["events"][1:])), "one at a time"
+        tables += "events_%d:\n" % n + "".join("    .word %d, %d\n" % (t, 4 * k) for t, k in s["events"]) + \
+            "    .word 0xFFFF\n"
+        tables += "stars_%d:\n" % n + "".join("    .word 0x%X, %d\n" % (((x - 2 - PLUS_SHIFT) & 0x1FF) << 7, y - 2)
+                                             for x, y in s["stars"])
+        tables += "tiles_%d:\n" % n + "".join("    .word 0x%X, 0x%X\n" % tiles[2 * n + b] for b in (0, 1))
+    seq_s = ", ".join(str(b) for b in TWINKLE)
+    code = rom.place_code(f"""
+    bra.w god                          | (the entries: +0, +4, +8)
+    bra.w night_setup
+    bra.w night_pan
+god:                                   | sub-mode 16 (a god's scene), then the Sun God's twinkles
+    jsr 0x{GOD_SCENE:X}
+    movem.l %d0-%d4/%a0-%a4,-(%sp)
+    tst.b 0x{PLUS:X}
+    beq.s 9f
+    cmp.b #120,0x{LEVEL:X}
+    bne.s 9f
+    move.w #0xFFFF,%d4                 | (no twinkle: put away)
+    cmp.b #16,0x{SUB:X}
+    bne.s 2f
+    cmp.b #3,0x{STATE:X}
+    bne.s 1f
+    tst.b 0x{LOADED:X}                 | the colours (a save from before the title loaded them: here)
+    bne.s 3f
+    move.b #1,0x{LOADED:X}
+    lea 0x{0x400000 + CLOUD_PALETTE * 32 + 2:X},%a0
+    lea colours(%pc),%a1
+    moveq #14,%d0
+4:  move.w (%a1)+,(%a0)+
+    dbf %d0,4b
+3:  move.w 0x{T_GOD:X},%d4
+    addq.w #1,0x{T_GOD:X}
+    cmp.w #{TWINKLES[0]["repeat"]},0x{T_GOD:X}
+    blo.s 2f
+1:  clr.w 0x{T_GOD:X}
+2:  move.w #496,%d3
+    lea events_0(%pc),%a1
+    lea stars_0(%pc),%a2
+    lea tiles_0(%pc),%a3
+    bsr sparkle
+9:  movem.l (%sp)+,%d0-%d4/%a0-%a4
+    rts
+
+night_setup:                           | the ending's night sky: the twinkles' count from nothing
+    clr.w 0x{T_PAN:X}
+    jmp 0x{NIGHT_SETUP:X}
+night_pan:                             | the pan's step, then its twinkles
+    jsr 0x{NIGHT_PAN:X}
+    movem.l %d0-%d4/%a0-%a4,-(%sp)
+    move.w 0x{T_PAN:X},%d4
+    addq.w #1,0x{T_PAN:X}
+    move.w 0x{SCROLL:X},%d3
+    lea events_1(%pc),%a1
+    lea stars_1(%pc),%a2
+    lea tiles_1(%pc),%a3
+    bsr sparkle
+    movem.l (%sp)+,%d0-%d4/%a0-%a4
+    rts
+
+sparkle:                               | d4 the frame, d3 the scroll (496 still), a1-a3 the scene's tables
+1:  move.w (%a1)+,%d0
+    cmp.w #0xFFFF,%d0
+    beq.s 8f
+    move.w (%a1)+,%d1
+    move.w %d4,%d2
+    sub.w %d0,%d2
+    cmp.w #{len(TWINKLE)},%d2
+    bhs.s 1b
+    lea seq(%pc),%a0                   | a twinkle: this frame's sparkle
+    moveq #0,%d0
+    move.b (%a0,%d2.w),%d0
+    lsl.w #2,%d0
+    adda.w %d0,%a3
+    jsr 0x{LIST_ENTRY:X}
+    move.w #{TWINKLE_SPRITE - 1},(%a0)+
+    move.w #0x0FFF,(%a0)+
+    clr.w (%a0)+
+    move.w (%a2,%d1.w),(%a0)+
+    move.w %d3,%d0
+    sub.w 2(%a2,%d1.w),%d0
+    and.w #0x1FF,%d0
+    lsl.w #7,%d0
+    or.w #1,%d0
+    move.w %d0,(%a0)+
+    lea 0x3C0000,%a4
+    move.w %sr,-(%sp)
+    ori.w #0x0700,%sr
+    move.w #1,4(%a4)
+    move.w #{TWINKLE_SPRITE * 64},(%a4)
+    nop
+    nop
+    move.w (%a3)+,2(%a4)
+    nop
+    move.w (%a3),2(%a4)
+    move.w (%sp)+,%sr
+    move.b #1,0x{SHOWN:X}
+    rts
+8:  tst.b 0x{SHOWN:X}                  | none: put away (once)
+    beq.s 9f
+    clr.b 0x{SHOWN:X}
+    jsr 0x{LIST_ENTRY:X}
+    move.w #{TWINKLE_SPRITE - 1},(%a0)+
+    move.w #0x0FFF,(%a0)+
+    clr.w (%a0)+
+    clr.l (%a0)+
+9:  rts
+
+    .even
+colours:
+    .word {", ".join("0x%04X" % w for w in palette)}
+seq:
+    .byte {seq_s}
+    .even
+{tables}
+""", why="twinkling stars: the Sun God's scene, the ending's night sky (1P Plus)")
+    rom.write(SUB_TABLE + 4 * 16, code.to_bytes(4, "big"), expect=GOD_SCENE.to_bytes(4, "big"),
+              why="sub-mode 16 (a god's scene): the Sun God's twinkles")
+    steps = rom.data.find(b"".join(a.to_bytes(4, "big") for a in (0x90EC, 0x9182, 0x94DC, 0x9584)), dispatch)
+    assert steps > 0 and rom.data.find(rom.data[steps:steps + 16], steps + 1) < 0, "our ending's step list"
+    for n, (old, new) in enumerate(((NIGHT_SETUP, code + 4), (NIGHT_PAN, code + 8))):
+        rom.write(steps + 4 * (18 + n), new.to_bytes(4, "big"), expect=old.to_bytes(4, "big"),
+                  why="the ending's night sky (our step list): its twinkles")
