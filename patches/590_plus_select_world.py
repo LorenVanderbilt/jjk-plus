@@ -831,7 +831,9 @@ def apply(rom):
     b_keeps_the_title_menu(rom)
     own_game_id(rom)
     continue_scene_till_the_map(rom)
-    twinkling_stars(rom, ending_new_scene(rom, root))
+    ending = ending_new_scene(rom, root)
+    twinkling_stars(rom, ending)
+    title_birds(rom, ending)
 
 
 def held_piece_hidden_off_the_floor(rom):
@@ -3230,7 +3232,11 @@ place:                                 | this frame's positions, through the spr
 8:  lea 16(%a3),%a3
     dbf %d7,5b
     move.l (%sp)+,%a2                  | the birds: x from the flock's way, each its wings and bob
-    moveq #0,%d3
+    moveq #0,%d5                       | (the wings from the frame before: they reach the screen at once, the
+    tst.w 0x{RUN:X}                    | places only with the next vblank's list - in step, as the mock-up)
+    beq.s 1f
+    moveq #-{ROW},%d5
+1:  moveq #0,%d3
     move.b 3(%a2),%d3
     addq.l #4,%a2
     lea birds(%pc),%a3
@@ -3260,7 +3266,8 @@ place:                                 | this frame's positions, through the spr
     lsl.w #7,%d0
     or.w #1,%d0
     move.w %d0,(%a0)+
-    and.w #3,%d1                       | the wings: the sprite's tile
+    move.b -1(%a2,%d5.w),%d1           | the wings: the sprite's tile
+    and.w #3,%d1
     lsl.w #2,%d1
     lea bird_tiles(%pc),%a1
     adda.w %d1,%a1
@@ -3529,3 +3536,160 @@ seq:
     for n, (old, new) in enumerate(((NIGHT_SETUP, code + 4), (NIGHT_PAN, code + 8))):
         rom.write(steps + 4 * (18 + n), new.to_bytes(4, "big"), expect=old.to_bytes(4, "big"),
                   why="the ending's night sky (our step list): its twinkles")
+
+
+# The title's birds (the user's, 2026-12-26, from mock-ups - "the left version"): on the star's last sound (the
+# logo's flash, sound 0x47), a distant flock - the ending's specks - bursts from the tower and flies off left, as if
+# the sound frightened them. Its knobs (each bird: frames after the sound it starts, its heading in degrees -
+# 180 straight left, 90 up -, its speed at the start and later in px a frame, and where it starts by the tower top):
+TITLE_BIRDS = [(0, 165, 2.0, 0.9, -2, 0), (1, 140, 2.2, 1.0, 0, -2), (2, 175, 2.0, 0.9, 2, 0), (3, 185, 1.8, 0.8, -3, 2),
+               (4, 125, 2.1, 1.0, 1, -1), (5, 155, 1.8, 0.8, 3, 2), (6, 170, 1.9, 0.85, -1, 1), (7, 148, 1.9, 0.9, 2, 1),
+               (9, 160, 1.7, 0.8, 0, 0)]
+TITLE_BIRDS_FROM = (240, 58)            # the tower top, on screen
+TITLE_BIRDS_EASE = 45                   # frames to slow from the start speed to the later
+TITLE_BIRDS_CURVE = 6                   # degrees they turn upwards (over about a second)
+TITLE_BIRDS_FLAP = (2, 40, 4)           # frames a wing step while startled, for how long, then frames a step
+TITLE_BIRDS_SPRITES = 0x060             # 9 sprites (0x042-0x081 never shown in the title - VRAM census): behind
+                                        # the logo and the star (0x082 on), in front of the sky (0x002)
+
+
+def title_birds(rom, ending):
+    """The title's birds (see the knobs above). The attract's step 8 (0x74DA) flashes the logo and plays sound 0x47
+    when its count (+0xE8) is 3: that frame starts the flock. Steps 8 and 9 (the title up) are wrapped: each frame
+    the birds' places (worked out here, as the mock-up) go through the sprite set-up list, their wings by their
+    tile; once all are gone, the sprites are put away. The colours: the ending's palette 0x9A (loaded at the title's
+    start; a save from before that writes them itself)."""
+    import math
+    dispatch, colours, palette = ending
+    LOADED, T = SCENE_RAM + 1, SCENE_RAM + 14
+    ATTRACT_STEPS, FLASH, TITLE_UP, COUNT = 0x7018, 0x74DA, 0x75AA, 0x1006E8
+    assert rom.u32(ATTRACT_STEPS + 4 * 8) == FLASH and rom.u32(ATTRACT_STEPS + 4 * 9) == TITLE_UP
+    assert bytes(rom.data[FLASH:FLASH + 6]) == bytes.fromhex("0C6E000300E8"), "the flash's check (count 3)"
+    colour = colours.index(BIRD_COLOUR) + 1
+    tiles = []
+    for shape in BIRD_SHAPES:
+        px = [[0] * 16 for _ in range(16)]
+        for x, y in shape:
+            px[y][x] = colour
+        t = rom.add_sprite_tile(px, why="the title's birds", share=True)
+        tiles.append((t & 0xFFFF, CLOUD_PALETTE << 8 | (t >> 16 & 15) << 4))
+    fast, startled, slow = TITLE_BIRDS_FLAP
+    frames, n = [], 0
+    while True:
+        row, any_ = [], False
+        for k, (delay, heading, v0, v1, ox, oy) in enumerate(TITLE_BIRDS):
+            t = n - delay
+            if t < 0:
+                row.append((0, 0, 0))
+                continue
+            dist = v1 * t + (v0 - v1) * TITLE_BIRDS_EASE * (1 - math.exp(-t / TITLE_BIRDS_EASE))
+            a = math.radians(heading - TITLE_BIRDS_CURVE * (1 - math.exp(-t / 60)))
+            x = TITLE_BIRDS_FROM[0] + ox + dist * math.cos(a)
+            y = TITLE_BIRDS_FROM[1] + oy - dist * math.sin(a) - 0.15 * dist * (1 - math.exp(-t / 60))
+            bx, by = int(round(x)) - 1, int(round(y))
+            if -3 < bx < 320 and -2 < by < 224:
+                shape = BIRD_FLAP[((t + k * 3) // (fast if t < startled else slow)) % 4]
+                row.append((((bx & 0x1FF) << 7), ((496 - by) & 0x1FF) << 7 | 1, 4 * shape))
+                any_ = True
+            else:
+                row.append((0, 0, 0))
+        if not any_ and n > max(b[0] for b in TITLE_BIRDS):
+            break
+        frames.append(row)
+        n += 1
+    frames_s = "".join("    .word %s\n" % ", ".join("0x%X" % w for b in row for w in b) for row in frames)
+    tiles_s = "".join("    .word 0x%X, 0x%X\n" % t_ for t_ in tiles)
+    code = rom.place_code(f"""
+    bra.w flash                        | (the entries: +0 step 8, +4 step 9)
+    bra.w up
+flash:                                 | the attract's step 8: the logo's flash - the birds start with its sound
+    cmp.w #3,0x{COUNT:X}
+    beq.s 3f
+    bls.s 1f
+    clr.w 0x{T:X}                      | (before it: none - a flock cut short by a game's start is forgotten)
+    bra.s 1f
+3:  move.w #1,0x{T:X}
+    tst.b 0x{LOADED:X}                 | the colours (a save from before the title loaded them: here)
+    bne.s 1f
+    move.b #1,0x{LOADED:X}
+    movem.l %d0/%a0-%a1,-(%sp)
+    lea 0x{0x400000 + CLOUD_PALETTE * 32 + 2:X},%a0
+    lea colours(%pc),%a1
+    moveq #14,%d0
+2:  move.w (%a1)+,(%a0)+
+    dbf %d0,2b
+    movem.l (%sp)+,%d0/%a0-%a1
+1:  jsr 0x{FLASH:X}
+    bra.s birds
+up:                                    | the attract's step 9: the title up
+    jsr 0x{TITLE_UP:X}
+birds:
+    tst.w 0x{T:X}
+    beq.w 9f
+    movem.l %d0-%d4/%a0-%a4,-(%sp)
+    move.w 0x{T:X},%d3
+    subq.w #1,%d3
+    addq.w #1,0x{T:X}
+    cmp.w #{len(frames)},%d3
+    blo.s 1f
+    clr.w 0x{T:X}                      | all gone: put away
+    moveq #{len(TITLE_BIRDS) - 1},%d4
+    move.w #{TITLE_BIRDS_SPRITES - 1},%d1
+2:  jsr 0x2790
+    move.w %d1,(%a0)+
+    move.w #0x0FFF,(%a0)+
+    clr.w (%a0)+
+    clr.l (%a0)+
+    addq.w #1,%d1
+    dbf %d4,2b
+    bra.s 8f
+1:  moveq #0,%d2                       | (the wings from the frame before: they reach the screen at once, the
+    tst.w %d3                          | places only with the next vblank's list - in step, as the mock-up)
+    beq.s 4f
+    moveq #{-6 * len(TITLE_BIRDS)},%d2
+4:  mulu #{6 * len(TITLE_BIRDS)},%d3
+    lea frames(%pc),%a2
+    adda.l %d3,%a2
+    lea 0x3C0000,%a4
+    move.w #{TITLE_BIRDS_SPRITES},%d1
+    moveq #{len(TITLE_BIRDS) - 1},%d4
+3:  jsr 0x2790                         | a bird: its place (height 0: not shown), then its wings' tile
+    move.w %d1,%d0
+    subq.w #1,%d0
+    move.w %d0,(%a0)+
+    move.w #0x0FFF,(%a0)+
+    clr.w (%a0)+
+    move.w (%a2)+,(%a0)+
+    move.w (%a2)+,(%a0)+
+    move.w (%a2,%d2.w),%d0
+    addq.l #2,%a2
+    lea tiles(%pc),%a3
+    adda.w %d0,%a3
+    move.w %d1,%d0
+    lsl.w #6,%d0
+    move.w %sr,-(%sp)
+    ori.w #0x0700,%sr
+    move.w #1,4(%a4)
+    move.w %d0,(%a4)
+    nop
+    nop
+    move.w (%a3)+,2(%a4)
+    nop
+    move.w (%a3),2(%a4)
+    move.w (%sp)+,%sr
+    addq.w #1,%d1
+    dbf %d4,3b
+8:  movem.l (%sp)+,%d0-%d4/%a0-%a4
+9:  rts
+
+    .even
+colours:
+    .word {", ".join("0x%04X" % w for w in palette)}
+tiles:                                 | v, -, ^ (tile, attributes)
+{tiles_s}
+frames:                                | each frame, each bird: SCB4 (x), SCB3 (y, height), its tile * 4
+{frames_s}
+""", why="the title's birds: scattering from the tower at the logo's flash")
+    for n, (old, new) in enumerate(((FLASH, code), (TITLE_UP, code + 4))):
+        rom.write(ATTRACT_STEPS + 4 * (8 + n), new.to_bytes(4, "big"), expect=old.to_bytes(4, "big"),
+                  why="the attract's step %d: the title's birds" % (8 + n))

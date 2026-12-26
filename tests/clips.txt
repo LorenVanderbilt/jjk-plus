@@ -43,3 +43,4 @@ name_underscores  plus_lose  script=tools/probes/high_score.lua  1P Plus name en
 plus_hold_flash  plus_prefloor  1P Plus floor start (patch 590 no_old_hold_text): the wall crumbles, READY, the first piece, holds - no one-frame old HOLD text at the top right
 plus_hold_win  plus_floor_clear  1P Plus: a piece held (C), the floor won - the hold emptied at the win (patch 590 held_piece_hidden_off_the_floor): no held piece through the bonus screen or at the next floor's start
 plus_ending_new  plus_ending  1 PLAYER PLUS ending (patch 590): the Sun God's stars twinkling, the new order of scenes and credits, the new scene (the tower top rumbling in the clouds, the birds), the hills tower's shake, the night sky's twinkles, to the name entry
+title_birds  title  no input: the title's build-up - on the star's last sound (the logo's flash) a distant flock scatters from the tower and flies off left (patch 590)
