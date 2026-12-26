@@ -19,6 +19,9 @@ local VBLANK_WAIT = {0x1222, 0x122F}  -- where a healthy frame ends: the main lo
 local cpu = manager.machine.devices[":maincpu"]
 local joy = manager.machine.ioport.ports[":ctrl1:joy:JOY"]
 local frame, faults, pcs, bios, snaps, written = 0, 0, {}, 0, {}, false
+-- An optional local script (not in the repo): a function run at the start of every frame, given the frame number.
+local ok_local, local_step = pcall(dofile, "tools/regress_local.lua")
+if not ok_local or type(local_step) ~= "function" then local_step = nil end
 
 local function report(err)
     if written then return end
@@ -43,6 +46,7 @@ end
 
 local function step()
     frame = frame + 1
+    if local_step then local_step(frame, cpu) end
     local pc = cpu.state["PC"].value
     pcs[#pcs + 1] = pc
     if pc >= FAULT[1] and pc <= FAULT[2] then faults = faults + 1 end

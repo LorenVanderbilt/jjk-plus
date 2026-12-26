@@ -829,6 +829,8 @@ def apply(rom):
     bank_clears_only_in_the_vblank(rom)
     colours_never_while_drawn(rom)
     b_keeps_the_title_menu(rom)
+    own_game_id(rom)
+    continue_scene_till_the_map(rom)
 
 
 def held_piece_hidden_off_the_floor(rom):
@@ -2768,3 +2770,53 @@ def original_game_original_text(rom):
         cond = story if orig == 0x2DBE4 else in_plus
         rom.write(at + 6, jsr(cond) + bytes.fromhex("6706"), expect=pat[6:14],
                   why="patch 350's %s: SNK's English in the original game" % what)
+
+
+def own_game_id(rom):
+    """The Plus's own game ID (NGH, the header's word at 0x108): 0x1021 for the original's 0x0021. The BIOS keeps
+    each game's soft-dip settings, bookkeeping and memory-card saves under this number, so with the original's the
+    Plus and an original cartridge in the same slot share them (and their saves would mix). Official games'
+    numbers are all below 0x1000. Nothing in the game or the patches reads it. Old memory-card saves stay under
+    the original's number: the Plus starts with none."""
+    rom.write(0x108, bytes.fromhex("1021"), expect=bytes.fromhex("0021"), why="the game's ID (NGH): the Plus's own")
+
+
+SUB_FLOOR, SUB_FRAME = 0x10C05E, 0x10C05F   # patch 290's copies of the sub-mode (read by 130 / 170)
+SUB_LAST = 0x10C06B             # patch 400's: P1's sub-mode last frame (set after 290's copies)
+
+
+def continue_scene_till_the_map(rom):
+    """Start on CONTINUE: the kid's flying sprite flashed over the right-hand panel for a frame. After a continue,
+    P1's sub-mode goes 22 (CONTINUE) -> 25 ("on to the next floor / restart", one frame) -> 6 (the map). Patch 290's
+    copies of the sub-mode said 25 on that frame, and patch 130 counts 25 as a floor's start, so it moved the
+    CONTINUE scene's objects to their places in a floor: object 1 (the boy in the scene, NEXT's piece in a floor) to
+    NEXT's old spot, x 240. Now 25 straight after CONTINUE (21 / 22) keeps the copies as they were in CONTINUE (22
+    for the well's, 12 for the frame's; patch 400's copy for the objects follows the well's), as patch 435 does for
+    25 after a god's scene. Through 435's own check in its two copy stubs, which runs only when the sub-mode is 25:
+    nothing added to the other frames (a per-frame check moved recorded tests' timing)."""
+    head = bytes.fromhex("0C390019") + P1_SUB.to_bytes(4, "big")         # cmp.b #25,P1_SUB ; bne.s ; jsr <god>
+    stubs = {}
+    at = rom.data.find(head, 0x30600)
+    while at > 0:
+        j = at + 10
+        if rom.data[at + 8] == 0x66 and rom.u16(j) == 0x4EB9 and rom.data[j + 6] == 0x66 \
+                and rom.u16(j + 8) == 0x13FC and rom.u16(j + 10) == 16:
+            stubs[rom.u32(j + 12)] = j
+        at = rom.data.find(head, at + 2)
+    assert set(stubs) == {SUB_FLOOR, SUB_FRAME}, "patch 435's copy stubs: %s" % [hex(a) for a in stubs]
+    god = rom.u32(stubs[SUB_FLOOR] + 2)
+    assert rom.u32(stubs[SUB_FRAME] + 2) == god
+    for to, value in ((SUB_FLOOR, 22), (SUB_FRAME, 12)):
+        code = rom.place_code(f"""
+    jsr 0x{god:X}                       | 25 straight after a god's scene: Z set (the stub then writes 16)
+    beq.s 9f
+    cmp.b #21,0x{SUB_LAST:X}            | 25 straight after CONTINUE?
+    blo.s 8f
+    cmp.b #22,0x{SUB_LAST:X}
+    bhi.s 8f
+    move.b #{value},0x{to:X}            | as in CONTINUE
+8:  andi.b #0xFB,%ccr                   | Z clear: the stub keeps what's there
+9:  rts
+""", why="1P Plus: 25 after CONTINUE seen as CONTINUE (patch 290's copy 0x%X)" % to)
+        rom.write(stubs[to], jsr(code), expect=jsr(god),
+                  why="patch 435's copy stub: 25 after CONTINUE too (1P Plus)")
