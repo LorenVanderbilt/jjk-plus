@@ -838,6 +838,7 @@ def apply(rom):
     story_birds(rom, ending)
     marathon(rom)
     title_menu_one_line(rom)
+    sound_test_music_labels(rom)
 
 
 def held_piece_hidden_off_the_floor(rom):
@@ -4767,3 +4768,132 @@ lines:
         why="the title's main menu on one line: < 1 PLAYER PLUS / ORIGINAL GAME / MARATHON / OPTIONS >")
     rom.write(m.TITLE_WAIT, bytes.fromhex("4EF9") + code.to_bytes(4, "big"),
               expect=bytes.fromhex("4EF9") + menu100.to_bytes(4, "big"), why="the title's wait: the one-line menu first")
+
+
+# The SOUND TEST's music: each song labelled by where it plays, the list in the labels' alphabetical order (the user,
+# 2026-12-27 - their labels, from docs/sound_test_labels.xlsx: "where it plays" there worked out from the game's
+# music table 0x18B0 and checked in saves). MUSIC's line: MUSIC, the song's place (01-41), its label - no
+# count or sound number (the user); VOICE and SOUND FX the same (their labels below); the lines centred.
+SOUND_TEST_MUSIC = [   # (song, label) - in the order the list shows them
+    (0x25, "CHARACTER SELECT"), (0x28, "CLIMB THE WELL"), (0x42, "CONTINUE"),
+    (0x23, "ENDING"), (0x02, "EYE CATCHER"), (0x2E, "FLOOR CLEAR"), (0x2D, "GAME OVER"),
+    (0x30, "GOD GIVES THE KEY"), (0x2F, "GOD SCENE"),
+    (0x27, "HURRY!"), (0x2C, "HURRY EVEN MORE!"), (0x2B, "HURRY MORE!"),
+    (0x26, "STAGE 1"), (0x29, "STAGE 1 FASTER"), (0x2A, "STAGE 1 FASTEST"),
+    (0x46, "STAGE 1B"), (0x45, "STAGE 1B FASTER"), (0x48, "STAGE 1B FASTEST"),
+    (0x33, "STAGE 2"), (0x37, "STAGE 2 FASTER"), (0x38, "STAGE 2 FASTEST"),
+    (0x34, "STAGE 3"), (0x39, "STAGE 3 FASTER"), (0x3A, "STAGE 3 FASTEST"),
+    (0x36, "STAGE 4"), (0x3B, "STAGE 4 FASTER"), (0x3C, "STAGE 4 FASTEST"),
+    (0x44, "STAGE 4B"), (0x49, "STAGE 4B FASTER"), (0x4A, "STAGE 4B FASTEST"),
+    (0x32, "STAGE 5"), (0x3D, "STAGE 5 FASTER"), (0x3E, "STAGE 5 FASTEST"),
+    (0x35, "STAGE 6"), (0x3F, "STAGE 6 FASTER"), (0x40, "STAGE 6 FASTEST"),
+    (0x4F, "STAGE 6B"), (0x4C, "STAGE 6B FASTER"), (0x4D, "STAGE 6B FASTEST"),
+    (0x41, "SUN GOD"), (0x43, "TITLE"),
+]
+SOUND_TEST_VOICE = [   # (sound, label) - the user's (docs/sound_test_voice_fx_labels.xlsx), alphabetical
+    (0xF1, "AMY - JAPANESE"), (0xEB, "AMY - OH BOY!"), (0xE8, "ROD - COOL MAN!"), (0xEE, "ROD - JAPANESE"),
+]
+SOUND_TEST_FX = [
+    (0xDB, "BALLOON BUMP"), (0x60, "CHARACTER CHOSEN"), (0x7F, "COIN"), (0x62, "CONTINUE TICK"), (0xE2, "FALLING"),
+    (0xDC, "FENCE 1"), (0xDD, "FENCE 2"), (0xE5, "FLOOR CRUMBLE"), (0xE1, "JUMP"), (0xF4, "L-BALL 1"),
+    (0xF5, "L-BALL 2"), (0xF6, "L-BALL 3"), (0xF3, "L-BALL FIRED"), (0x47, "LOGO FLASH"), (0xFD, "LOGO WHOOSH"),
+    (0xDA, "LOSE"), (0x64, "MAP SCREEN TICK"), (0xE3, "PIECE LANDS"), (0xFE, "PUZZLED INTRO"), (0xD7, "ROTATE"),
+    (0xD9, "ROW CLEAR"), (0xE6, "SLAM"), (0x61, "SOUND 61"), (0x65, "SOUND 65"), (0xDE, "SOUND DE"),
+    (0xE7, "SPLASH"), (0xE0, "TIME WARNING"), (0x63, "TITLE SCREEN STAR"), (0xE4, "TYPING"), (0xD8, "UNUSED D8"),
+    (0xDF, "WALL CRUMBLE"),
+]
+SOUND_TEST_COLUMN = 4           # the lines' arrow column - each line (arrow, MUSIC / VOICE / SOUND FX, the place
+                                # 01-41, the label) centred: columns 4-34; BACK lined up with them
+SOUND_TEST_LABEL_WIDTH = 18     # letters a label holds
+
+
+def sound_test_music_labels(rom):
+    """Patch 460's SOUND TEST, its three lists labelled (the user's labels, each list alphabetical) - same-size edits:
+    the lists (bytes) re-ordered in place, the lists' line addresses moved to the fix layer's row 31 (never shown:
+    patch 460 still draws them there) and BACK's moved to the new column. Its screen code (reached from patch 100's
+    menu through the OPTIONS pages' wrapper, patch 100's first jmp) is now called from here: after it, on the SOUND
+    TEST, the three lines are drawn anew, once a frame: <arrow> MUSIC 01 <label> (no count, no sound number)."""
+    m = load_patch("040_title_menu.py")
+    p460 = load_patch("460_sound_test.py")
+    lists = [SOUND_TEST_MUSIC, SOUND_TEST_VOICE, SOUND_TEST_FX]
+    font = dict(m.SMALL, **{"!": 0x0A24})
+    for new, old in zip(lists, (p460.MUSIC, p460.VOICE, p460.SOUND_FX)):
+        assert sorted(n for n, _ in new) == sorted(old), "the labels' sounds: patch 460's list"
+        assert all(len(t) <= SOUND_TEST_LABEL_WIDTH and set(t) <= set(font) for _, t in new), "a label"
+        at = rom.data.find(bytes(old), 0x30600)
+        assert at > 0 and rom.data.find(bytes(old), at + 1) < 0, "patch 460's list"
+        rom.write(at, bytes(n for n, _ in new), expect=bytes(old), why="the SOUND TEST: a list in its labels' order")
+    pos = lambda row, col: 0x7000 + col * 32 + row
+    old = b"".join(pos(r, m.OPTIONS_COLUMN).to_bytes(2, "big") for r in p460.ROWS)
+    rows = rom.data.find(old, 0x30600)
+    assert rows > 0 and rom.data.find(old, rows + 2) < 0, "patch 460's rows"
+    new = b"".join(pos(31, m.OPTIONS_COLUMN).to_bytes(2, "big") for _ in range(3)) + \
+        pos(p460.ROWS[3], SOUND_TEST_COLUMN).to_bytes(2, "big")
+    rom.write(rows, new, expect=old, why="the SOUND TEST: patch 460's list lines on row 31 (never shown), BACK moved")
+    menu100 = rom.u32(m.TITLE_WAIT + 2)       # (the one-line menu's code: it hands on to patch 100's)
+    menu100 = rom.u32(next(a for a in range(menu100, menu100 + 160, 2) if rom.u16(a) == 0x4EF9) + 2)
+    assert rom.u16(menu100) == 0x4A39 and rom.u32(menu100 + 2) == HOME, "patch 100's main menu"
+    first = next(a for a in range(menu100, menu100 + 128, 2) if rom.u16(a) == 0x4EF9)
+    pages = rom.u32(first + 2)
+    W = SOUND_TEST_LABEL_WIDTH
+    tiles = lambda t, w: ", ".join("0x%04X" % font[c] for c in t.ljust(w))
+    data = ""
+    for k, lst in enumerate(lists):
+        data += f"words{k}: .word {tiles(p460.LABELS[k], 9)}\nlabels{k}:\n"
+        data += "".join(f"    .word {tiles(t, W)}\n" for _, t in lst)
+    code = rom.place_code(f"""
+    jsr 0x{pages:X}
+    cmp.b #{p460.SOUND_MENU},0x{m.MENU:X}
+    bne.w 9f
+    movem.l %d0-%d3/%a0-%a2,-(%sp)
+    lea 0x3C0000,%a0
+    move.w #32,4(%a0)
+    moveq #0,%d3                       | the three lines: d3 = which
+1:  lea addrs,%a1
+    move.w %d3,%d0
+    add.w %d0,%d0
+    move.w (%a1,%d0.w),(%a0)
+    move.w #0x{m.ARROW:X},%d0
+    cmp.b 0x{p460.SCURSOR:X},%d3
+    beq.w 2f
+    move.w #0x{m.BLANK:X},%d0
+2:  move.w %d0,2(%a0)
+    move.w %d3,%d0
+    lsl.w #3,%d0
+    lea tables,%a1
+    move.l (%a1,%d0.w),%a2             | a2 = the word, then the labels
+    moveq #8,%d1
+3:  move.w (%a2)+,2(%a0)
+    dbf %d1,3b
+    move.l 4(%a1,%d0.w),%d2            | d2 = how many
+    lea 0x{p460.SINDEX:X},%a1
+    moveq #0,%d0
+    move.b (%a1,%d3.w),%d0
+    cmp.w %d2,%d0
+    bhs.w 8f
+    move.w %d0,%d1
+    addq.w #1,%d1
+    ext.l %d1
+    divu #10,%d1
+    add.w #0x{font["0"]:X},%d1
+    move.w %d1,2(%a0)
+    swap %d1
+    add.w #0x{font["0"]:X},%d1
+    move.w %d1,2(%a0)
+    move.w #0x{font[" "]:X},2(%a0)
+    mulu #{2 * W},%d0
+    add.w %d0,%a2
+    moveq #{W - 1},%d1
+4:  move.w (%a2)+,2(%a0)
+    dbf %d1,4b
+8:  addq.w #1,%d3
+    cmp.w #3,%d3
+    blo.w 1b
+    movem.l (%sp)+,%d0-%d3/%a0-%a2
+9:  rts
+    .even
+addrs:  .word {", ".join("0x%04X" % pos(r, SOUND_TEST_COLUMN) for r in p460.ROWS[:3])}
+tables: .long words0, {len(lists[0])}, words1, {len(lists[1])}, words2, {len(lists[2])}
+{data}""", why="the SOUND TEST: its three lines - MUSIC / VOICE / SOUND FX, the place and the label")
+    rom.write(first, bytes.fromhex("4EF9") + code.to_bytes(4, "big"), expect=bytes.fromhex("4EF9") + pages.to_bytes(4, "big"),
+              why="the title menu's hand-on: the SOUND TEST's lines after it")
