@@ -836,6 +836,8 @@ def apply(rom):
     title_birds(rom, ending)
     hud_score_as_printed(rom)
     story_birds(rom, ending)
+    marathon(rom)
+    title_menu_one_line(rom)
 
 
 def held_piece_hidden_off_the_floor(rom):
@@ -3871,3 +3873,897 @@ birds:                                 | each bird: its x after the lead bird, y
 """, why="the story's birds: a flock crossing behind the story's cards")
     rom.write(ATTRACT_STEPS + 4 * 2, code.to_bytes(4, "big"), expect=STORY.to_bytes(4, "big"),
               why="the attract's step 2: the story's birds")
+
+
+# Marathon (the user's, 2026-12-26 - for Beta 2): an endless 1 Player Plus game in an empty well - no balloon, rows
+# cleared as in Tetris (the rows above shift down; nothing collapses). Its picks: a level every 10 rows, faster each
+# level; more points for more rows at once, times the level; its own high scores. Built in steps (TODO.md); for now
+# it starts from OPTIONS > LEVEL SELECT's GAME line (development builds), which goes ORIGINAL > 1P PLUS > MARATHON.
+MARATHON = 0x10D900             # spare RAM (word): MARATHON_ON in a Marathon game (power-on RAM is random: a mark)
+MARATHON_ON = 0x4D52
+MARATHON_LEVEL = 0              # the floor whose look (background, music) Marathon borrows - to pick (mock-ups)
+MARATHON_ROWS_A_LEVEL = 10      # rows cleared for the next level
+# How fast the pieces fall at each level: frames to fall one row (60 = a second). The original game starts a floor at
+# 32 (stage 1, difficulty normal) and speeds up over time, to its fastest, ~1 (the same as holding Down). After the
+# last level here, it stays at the last speed.
+MARATHON_FRAMES_A_ROW = [24, 20, 17, 14, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1]   # (the user: 32 at the start "a little slow")
+MARATHON_POINTS = [100, 300, 500, 800]  # for 1, 2, 3, 4 rows at once - times the level
+# The sounds when the rows above drop into place (the user: "when a row clears we need some kind of sound"): the
+# ones the game plays when its collapse lands (0x18, then 0x40 - or 0x41 for a big one), for 1, 2, 3, 4 rows.
+MARATHON_DROP_SOUNDS = [(0x18, 0x40), (0x18, 0x40), (0x18, 0x41), (0x18, 0x41)]
+MARATHON_ROWS = MARATHON + 2    # spare RAM (word): rows cleared this game
+MARATHON_FLAG = MARATHON + 24   # spare RAM (byte): 1 in a Marathon game too (cleared at the title's start, before any
+                                # game - for the checks in busy places, where a word's compare cost a dropped frame)
+MARATHON_LEVEL_NOW = MARATHON + 4   # spare RAM (word): the level (from 1)
+MARATHON_RANDOM = MARATHON + 6  # spare RAM (long): the pieces' random numbers (the user: "random, all equal")
+# The wallpaper: each level the next stage's (1-6, then round again), with a transition - a different one into
+# each (the user: "use different ones for each level"; from the mock-ups wall_transitions.mp4). For the stage it
+# goes to (1-6): wipe down / up, dissolve, diagonal (from the top left / top right), fade (through dark - its
+# colours are the two stages' own palettes, so it's kept off stage 1's, which the well's frame shares).
+MARATHON_TRANSITIONS = {1: "diagonal_back", 2: "dissolve", 3: "diagonal", 4: "wipe_down", 5: "fade", 6: "wipe_up"}
+MARATHON_TRANSITION_FRAMES = 42 # how long one takes (60 = a second)
+MARATHON_TX = MARATHON + 10     # spare RAM (word): the transition's frame (0 = none running)
+MARATHON_TX_STAGE = MARATHON + 12   # spare RAM (word): the stage it goes to (0-5)
+MARATHON_PAL_PTR = MARATHON + 14    # spare RAM (long): 15 colours for the next vblank to write...
+MARATHON_PAL_TO = MARATHON + 18     # spare RAM (long): ...to there (0 = nothing waiting)
+
+
+def marathon(rom):
+    """Marathon, so far: the GAME line's third choice (patch 420's toggle, its start, 590's label); the well empty
+    and no objects (the balloon) at the floor's load; a cleared row shifts the rows above it down (the piece state
+    5, the collapse, replaced). The mark is cleared at the title's start (attract step 0)."""
+    m = load_patch("040_title_menu.py")
+    PLUS, P1_AREA, USER_MODE = 0x10C036, 0x100600, 0x10FDAF
+    is_marathon = f"""
+    cmp.w #0x{MARATHON_ON:X},0x{MARATHON:X}
+    bne.s 0f
+    tst.b 0x{PLUS:X}
+    beq.s 0f
+    cmpa.l #0x{P1_AREA:X},%a6
+0:"""                                   # Z set: Marathon's P1
+
+    # the GAME line: ORIGINAL > 1P PLUS > MARATHON (patch 420's eor.b #1,GAME_PLUS)
+    old = bytes.fromhex("0A390001") + GAME_PLUS.to_bytes(4, "big")
+    at = rom.data.find(old, 0x30600)
+    assert at > 0 and rom.data.find(old, at + 2) < 0, "patch 420's GAME toggle"
+    cycle = rom.place_code(f"""
+    addq.b #1,0x{GAME_PLUS:X}
+    cmp.b #3,0x{GAME_PLUS:X}
+    blo.s 1f
+    clr.b 0x{GAME_PLUS:X}
+1:  rts
+""", why="Marathon: the GAME line's three choices")
+    rom.write(at, jsr(cycle) + bytes.fromhex("4E71"), expect=old, why="the GAME line: ORIGINAL / 1P PLUS / MARATHON")
+    # its start (patch 420's move.b GAME_PLUS,PLUS)
+    old = bytes.fromhex("13F9") + GAME_PLUS.to_bytes(4, "big") + PLUS.to_bytes(4, "big")
+    at = rom.data.find(old, 0x30600)
+    assert at > 0 and rom.data.find(old, at + 2) < 0, "patch 420's start"
+    start = rom.place_code(f"""
+    clr.w 0x{MARATHON:X}
+    clr.b 0x{MARATHON_FLAG:X}
+    clr.b 0x{PLUS:X}
+    tst.b 0x{GAME_PLUS:X}
+    beq.s 1f
+    move.b #1,0x{PLUS:X}
+    cmp.b #2,0x{GAME_PLUS:X}
+    bne.s 1f
+    move.w #0x{MARATHON_ON:X},0x{MARATHON:X}
+    move.b #1,0x{MARATHON_FLAG:X}
+1:  rts
+""", why="Marathon: a start from LEVEL SELECT")
+    rom.write(at, jsr(start) + bytes.fromhex("4E714E71"), expect=old, why="LEVEL SELECT's start: Marathon too")
+    # its label (590's: tst.b GAME_PLUS ; beq.w 1f ; lea t_game1(pc),a1 ; 1: rts)
+    old = bytes.fromhex("4A39") + GAME_PLUS.to_bytes(4, "big") + bytes.fromhex("6700000643FA")
+    hits = [h for h in range(0x30600, len(rom.data) - 16, 2) if rom.data[h:h + 12] == old and rom.u16(h + 14) == 0x4E75]
+    assert len(hits) == 1, "590's GAME label (patch 420's own has no rts after it)"
+    at = hits[0]
+    game1 = at + 12 + rom.u16(at + 12)
+    label = rom.place_code(f"""
+    tst.b 0x{GAME_PLUS:X}
+    beq.s 1f
+    lea 0x{game1:X},%a1
+    cmp.b #2,0x{GAME_PLUS:X}
+    bne.s 1f
+    lea t_marathon(%pc),%a1
+1:  rts
+t_marathon: .word {m.words("GAME MARATHON")}
+""", why="Marathon: the GAME line's label")
+    rom.write(at, bytes.fromhex("4EF9") + label.to_bytes(4, "big") + bytes.fromhex("4E714E714E71"), expect=old[:14],
+              why="the GAME line's label: MARATHON too")
+    # the mark cleared at the title's start
+    TITLE_START = 0x7068
+    assert rom.u16(TITLE_START) == 0x4EB9
+    prev = rom.u32(TITLE_START + 2)
+    code = rom.place_code(f"""
+    clr.w 0x{MARATHON:X}
+    clr.b 0x{MARATHON_FLAG:X}
+    jmp 0x{prev:X}
+""", why="Marathon: no longer after the title's start")
+    rom.write(TITLE_START, jsr(code), expect=jsr(prev), why="the title's start: Marathon's mark cleared")
+
+    # the floor's load: an empty well, no objects (0x1EC2: jsr 0x3382, the objects - after the grid's copy)
+    grid = b"".join((b"\x01\x01" + bytes(12) + b"\x01\x01") if r < 26 else b"\x01" * 16 for r in range(32))
+    LOAD_OBJECTS, OBJECTS_FROM_A0 = 0x1EC2, 0x3394
+    assert rom.data[0x3382:0x3394] == bytes.fromhex("41F90000BA9A7000102E0306C0FC0018D0C0")
+    code = rom.place_code(f"""
+{is_marathon}
+    bne.s 9f
+    lea grid(%pc),%a0                  | Marathon: the well empty...
+    lea 0x100(%a6),%a1
+    move.w #127,%d0
+1:  move.l (%a0)+,(%a1)+
+    dbf %d0,1b
+    move.l 0x10FE88,%d0                | (a new game: the pieces' random numbers from the BIOS's frame count,
+    or.w #1,%d0                        | no rows yet, level 1)
+    move.l %d0,0x{MARATHON_RANDOM:X}
+    clr.w 0x{MARATHON_ROWS:X}
+    move.w #1,0x{MARATHON_LEVEL_NOW:X}
+    clr.w 0x{MARATHON_TX:X}
+    clr.l 0x{MARATHON_PAL_TO:X}
+    lea none(%pc),%a0                  | ...and no objects (the balloon)
+    jmp 0x{OBJECTS_FROM_A0:X}
+9:  jmp 0x3382
+none:
+    .long 0, 0, 0, 0, 0, 0
+grid:
+    .byte {", ".join(str(b) for b in grid)}
+""", why="Marathon: the floor's load - an empty well, no balloon")
+    rom.write(LOAD_OBJECTS, jsr(code), expect=jsr(0x3382), why="the floor's load: Marathon's empty well")
+
+    # a cleared row: the rows above shift down (piece state 5 = the collapse, 0x32A8 - table 0x2AEE)
+    STATES = 0x2AEE
+    assert rom.u32(STATES + 4 * 5) == 0x32A8
+    code = rom.place_code(f"""
+{is_marathon}
+    bne.w 9f
+    movem.l %d0-%d2/%a0-%a2,-(%sp)
+    lea 0x30(%a6),%a2                  | the cleared rows (top to bottom, up to 4)
+    moveq #3,%d2
+1:  moveq #0,%d0
+    move.b (%a2)+,%d0
+    beq.s 4f
+    addq.w #1,0x{MARATHON_ROWS:X}      | counted: the level from the rows
+    move.w %d0,%d1                     | each row above it down one (columns 2-13), from the row itself up
+    lsl.w #4,%d1
+    add.w #0x102,%d1
+    lea (%a6,%d1.w),%a0
+    subq.w #1,%d0
+    bmi.s 3f
+2:  move.l -16(%a0),(%a0)
+    move.l -12(%a0),4(%a0)
+    move.l -8(%a0),8(%a0)
+    lea -16(%a0),%a0
+    dbf %d0,2b
+3:  clr.l (%a0)                        | the top row empty
+    clr.l 4(%a0)
+    clr.l 8(%a0)
+    dbf %d2,1b
+4:  moveq #0,%d0
+    move.w 0x{MARATHON_ROWS:X},%d0
+    divu #{MARATHON_ROWS_A_LEVEL},%d0
+    addq.w #1,%d0
+    cmp.w 0x{MARATHON_LEVEL_NOW:X},%d0
+    beq.s 4f
+    move.w %d0,0x{MARATHON_LEVEL_NOW:X}
+    subq.w #1,%d0                      | a new level: the next stage's wallpaper (its transition from the next
+    ext.l %d0                          | frame)
+    divu #6,%d0
+    swap %d0
+    move.w %d0,0x{MARATHON_TX_STAGE:X}
+    move.w #1,0x{MARATHON_TX:X}
+4:
+    lea 0x16(%a6),%a0                  | the well's rows redrawn (as the collapse does)
+    moveq #9,%d0
+5:  move.w #0x0101,(%a0)+
+    dbf %d0,5b
+    moveq #-1,%d0                      | the sounds: by the rows cleared
+    lea 0x30(%a6),%a0
+    moveq #3,%d1
+6:  tst.b (%a0)+
+    beq.s 7f
+    addq.w #1,%d0
+    dbf %d1,6b
+7:  tst.w %d0
+    bmi.s 8f
+    add.w %d0,%d0
+    lea drop_sounds(%pc),%a0
+    adda.w %d0,%a0
+    move.b (%a0)+,0x10054C             | (the game's sound call may change d1 / a0)
+    move.l %a0,-(%sp)
+    jsr 0x8BD2
+    move.l (%sp)+,%a0
+    move.b (%a0),0x10054C
+    jsr 0x8BD2
+8:  movem.l (%sp)+,%d0-%d2/%a0-%a2
+    move.b #6,0x6D(%a6)                | done: on as the collapse's end (state 6 - it finds no new full row)
+    move.w #176,0x3E(%a6)
+    move.w #128,0x3C(%a6)
+    clr.b 0x88(%a6)
+    rts
+9:  jmp 0x32A8
+drop_sounds:
+    .byte {", ".join("0x%X, 0x%X" % p for p in MARATHON_DROP_SOUNDS)}
+""", why="Marathon: a cleared row - the rows above shift down (Tetris)")
+    rom.write(STATES + 4 * 5, code.to_bytes(4, "big"), expect=(0x32A8).to_bytes(4, "big"),
+              why="the piece's state 5: Marathon's row shift")
+
+    # the speed: by the level (the falling state, 0x2D60 - its own speed-up every 2048 frames held off)
+    speeds = [min(1792, round(2048 / n)) for n in MARATHON_FRAMES_A_ROW]
+    assert rom.u32(STATES + 4 * 2) == 0x2D60
+    code = rom.place_code(f"""
+{is_marathon}
+    bne.s 9f
+    move.w #1,0x42(%a6)                | (its frame count: never at a speed-up)
+    move.w 0x{MARATHON_LEVEL_NOW:X},%d0
+    cmp.w #{len(speeds)},%d0
+    bls.s 1f
+    move.w #{len(speeds)},%d0
+1:  add.w %d0,%d0
+    move.w speeds-2(%pc,%d0.w),0x40(%a6)
+9:  jmp 0x2D60
+speeds:
+    .word {", ".join(str(v) for v in speeds)}
+""", why="Marathon: the falling speed by the level")
+    rom.write(STATES + 4 * 2, code.to_bytes(4, "big"), expect=(0x2D60).to_bytes(4, "big"),
+              why="the piece's state 2: Marathon's speed")
+
+    # the points: by the rows at once, times the level (the row clear's move.w 0x31EE(pc,d1.w),74(a6))
+    POINTS_AT = 0x31B0
+    old = bytes.fromhex("3D7B103C004A")
+    assert rom.data[POINTS_AT:POINTS_AT + 6] == old
+    code = rom.place_code(f"""
+{is_marathon}
+    beq.s 1f
+    move.l %a0,-(%sp)                  | (not Marathon: the game's own)
+    lea 0x31EE,%a0
+    move.w (%a0,%d1.w),0x4A(%a6)
+    move.l (%sp)+,%a0
+    rts
+1:  move.l %d0,-(%sp)
+    move.w points(%pc,%d1.w),%d0       | (the score is kept without its last 0)
+    mulu 0x{MARATHON_LEVEL_NOW:X},%d0
+    move.w %d0,0x4A(%a6)
+    move.l (%sp)+,%d0
+    rts
+points:
+    .word 0, {", ".join(str(p // 10) for p in MARATHON_POINTS)}
+""", why="Marathon: the points for rows, times the level")
+    rom.write(POINTS_AT, jsr(code), expect=old, why="the row clear's points: Marathon's")
+
+    # no Lightning Ball: the row clear doesn't fill its meter (move.w 0x31F8(pc,d1.w),78(a6))
+    METER_AT = 0x31B6
+    old = bytes.fromhex("3D7B1040004E")
+    assert rom.data[METER_AT:METER_AT + 6] == old
+    code = rom.place_code(f"""
+{is_marathon}
+    bne.s 1f
+    clr.w 0x4E(%a6)                    | Marathon: nothing for the meter
+    rts
+1:  move.l %a0,-(%sp)
+    lea 0x31F8,%a0
+    move.w (%a0,%d1.w),0x4E(%a6)
+    move.l (%sp)+,%a0
+    rts
+""", why="Marathon: no Lightning Ball - the meter not filled")
+    rom.write(METER_AT, jsr(code), expect=old, why="the row clear's meter: none in Marathon")
+
+    # the pieces: each a random shape, all 7 equally likely (the game's own: hand-made runs of 16 picked by the
+    # floor's time - the long piece ~1 in 20 early on). Both copies of its choice: the game's (0x2C58) and patch
+    # 250's queue's - lea 0xA52A,a0 ; move.b (a0,d0.w),d0
+    old = bytes.fromhex("41F90000A52A10300000")
+    sites = [h for h in range(0, len(rom.data) - 10, 2) if rom.data[h:h + 10] == old]
+    assert len(sites) == 2 and sites[0] == 0x2C58, "the piece choices: %s" % [hex(h) for h in sites]
+    code = rom.place_code(f"""
+{is_marathon}
+    beq.s 1f
+    lea 0xA52A,%a0                     | not Marathon: the game's runs
+    move.b (%a0,%d0.w),%d0
+    rts
+1:  move.l %d1,-(%sp)                  | Marathon: xorshift (13, 17, 5)
+    move.l 0x{MARATHON_RANDOM:X},%d0
+    bne.s 2f
+    moveq #1,%d0
+2:  move.l %d0,%d1
+    lsl.l #8,%d1
+    lsl.l #5,%d1
+    eor.l %d1,%d0
+    move.l %d0,%d1
+    clr.w %d1
+    swap %d1
+    lsr.l #1,%d1
+    eor.l %d1,%d0
+    move.l %d0,%d1
+    lsl.l #5,%d1
+    eor.l %d1,%d0
+    move.l %d0,0x{MARATHON_RANDOM:X}
+    clr.w %d0                          | its top half x 7 / 65536: 0-6
+    swap %d0
+    mulu #7,%d0
+    clr.w %d0
+    swap %d0
+    move.l (%sp)+,%d1
+    rts
+""", why="Marathon: the pieces random, all shapes equally likely")
+    for h in sites:
+        rom.write(h, jsr(code) + bytes.fromhex("4E714E71"), expect=old, why="the piece choice: Marathon's random")
+
+    marathon_wallpapers(rom, is_marathon)
+    marathon_hud(rom, is_marathon)
+
+
+# Marathon's HUD (the user's pick of the mock-ups, "A", 2026-12-26 - "instead of Rows it should say Lines"): SCORE as
+# it is; STAGE n -> LEVEL n, its floor dots -> the lines into this level (0-9 of the 10); LIGHTNING and its meter ->
+# LINES and the lines cleared. The gold font has no V, I or N: drawn here in its style (its colours 10-15, 2).
+MARATHON_GLYPHS = {
+    "V": ["E     E ",
+          "EF    EF",
+          "DF    DF",
+          ":D:  :DF",
+          " CF  CF ",
+          " :B:B:F ",
+          "  :AA:F ",
+          "   FFF  "],
+    "I": [" EEEEE  ",
+          "  FEFFF ",
+          "   DF   ",
+          "   DF   ",
+          "   CF   ",
+          "   BF   ",
+          " AAAAA  ",
+          "  FFFFF "],
+    "N": ["EE    E ",
+          "EFE   EF",
+          "DFDF  DF",
+          "DF DF DF",
+          "CF  DFCF",
+          "BF   BBF",
+          "AF    AF",
+          " F     F"],
+}
+
+
+MARATHON_HUD_SPRITES = 0x100        # 5 sprites: the lines' digits (4) and the level's second (free in a Marathon floor)
+
+
+def marathon_hud(rom, is_marathon):
+    """Marathon's HUD (see the knobs above). Patch 170's right-hand panel (sprites 0x110 on, rewritten each frame of
+    a floor by its routine) is followed, in Marathon, by this: the STAGE word's tiles -> LEVEL, its digit -> the
+    level (from 10: two digits, the word 3 px left), the dots -> the lines into the level, LIGHTNING -> LINES, and
+    the meter's six sprites -> the lines' digits (up to 4, centred) and the level's second digit."""
+    p170 = load_patch("170_hud.py")
+    HUD, left, TEXT_PALETTE, DIGIT_PALETTE, METER_PALETTE = p170.HUD, p170.HUD_X - 24, 0, 9, 3
+    s = {"stage": HUD + 10, "stage_digit": HUD + 13, "dots": HUD + 14, "lightning": HUD + 17, "meter": HUD + 20,
+         "fill": HUD + 23}
+    yfield = lambda y: (((496 - y) & 0x1FF) << 7) | 1
+    key = {" ": 0, ":": 2, "A": 10, "B": 11, "C": 12, "D": 13, "E": 14, "F": 15}
+    BIG = dict(p170.BIG, L=0xAE7)
+
+    def glyph(ch):
+        if ch in MARATHON_GLYPHS:
+            return [[key[c] for c in row.ljust(8)] for row in MARATHON_GLYPHS[ch]]
+        return p170.fix_tile(rom, BIG[ch])
+
+    def word(text, at):
+        px = [[0] * 48 for _ in range(8)]
+        for i, ch in enumerate(text):
+            for y, row in enumerate(glyph(ch)):
+                for x, v in enumerate(row):
+                    if v:
+                        px[y][at + 8 * i + x] = v
+        return p170.sprite_tiles(rom, px, "HUD: Marathon's %s" % text)
+    level_word, lines_word = word("LEVEL", 0), word("LINES", 4)
+    assert 0x80 not in level_word + lines_word
+    digits = []                                 # the same tiles as patch 170's (shared)
+    for t in p170.DIGIT_TILES:
+        g = p170.fix_tile(rom, t)
+        digits += p170.sprite_tiles(rom, [[row[x // 2] for x in range(16)] for row in g], "HUD: a digit")
+    dots = []
+    for n in range(10):
+        px = [[0] * 48 for _ in range(3)]
+        for i in range(10):
+            c = p170.GOLD if i < n else p170.WHITE if i == n else p170.DARK
+            for y in range(3):
+                for x in range(3):
+                    px[y][4 + 4 * i + x] = c
+        dots += p170.sprite_tiles(rom, px, "HUD: the floor dots")
+
+    # patch 170's routine (movem ; lea 0x3C0000,a4 ; move.w #1,4(a4) ; move.w #0x8110,(a4)) and its one call
+    head = bytes.fromhex("48E7F8C849F9003C0000397C0001000438BC") + (0x8000 + HUD).to_bytes(2, "big")
+    at = rom.data.find(head, 0x30600)
+    assert at > 0 and rom.data.find(head, at + 2) < 0, "patch 170's HUD routine"
+    calls = [h for h in range(0x30600, len(rom.data) - 6, 2) if rom.data[h:h + 6] == jsr(at)]
+    assert len(calls) == 1, "patch 170's HUD routine's call"
+    tile_w = lambda n, t, pal: (f"    move.w #0x{n * 64:X},(%a4)\n    move.w #0x{t:X},2(%a4)\n"
+                                f"    move.w #0x{pal << 8:X},2(%a4)\n")
+    scb = lambda n, base, v: f"    move.w #0x{base + n:X},(%a4)\n    move.w {v},2(%a4)\n"
+    words_s = "".join(tile_w(s["stage"] + k, level_word[k], TEXT_PALETTE) for k in range(3)) + \
+        "".join(tile_w(s["lightning"] + k, lines_word[k], TEXT_PALETTE) for k in range(3))
+    # the lines' digits and the level's second: free sprites in a Marathon floor (a VRAM census; patch 260 draws
+    # the meter's fill on 170's fill sprites from the set-up list, so not those); the meter's frame not shown
+    OWN = MARATHON_HUD_SPRITES
+    line_sprites = [OWN, OWN + 1, OWN + 2, OWN + 3]
+    second = OWN + 4
+    tail = rom.data[calls[0] + 6:calls[0] + 12]      # (its caller's end: movem.l (sp)+,... ; rts)
+    assert tail[:2] == bytes.fromhex("4CDF") and tail[4:] == bytes.fromhex("4E75"), "patch 170's HUD call's tail"
+    code = rom.place_code(f"""
+    jsr 0x{at:X}                       | (the caller's end taken over: no call of our own - the frame's start is
+    .word 0x4CDF, 0x{rom.u16(calls[0] + 8):X}   | busy, a few cycles more there tipped a floor's start into a dropped frame)
+    tst.b 0x{MARATHON_FLAG:X}            | (P1's panel: Marathon's game - a byte: the cheapest check)
+    beq.w 99f
+    tst.b 0x10C036
+    beq.w 99f
+    movem.l %d0-%d4/%a0-%a1/%a4,-(%sp)
+    lea 0x3C0000,%a4
+    move.w #1,4(%a4)
+{words_s}
+    lea digit_tiles(%pc),%a1
+    move.w 0x{MARATHON_LEVEL_NOW:X},%d0     | the level: one digit after LEVEL, or (from 10) two, the word 3 px left
+    cmp.w #99,%d0
+    bls.s 1f
+    moveq #99,%d0
+1:  cmp.w #10,%d0
+    bhs.s 2f
+{scb(s["stage"], 0x8400, "#0x%X" % (left << 7))}
+    add.w %d0,%d0
+{tile_w(s["stage_digit"], 0, DIGIT_PALETTE).replace("#0x0,2(%a4)", "(%a1,%d0.w),2(%a4)")}
+{scb(s["stage_digit"], 0x8400, "#0x%X" % ((left + 40) << 7))}
+{scb(second, 0x8200, "#0")}
+    bra.s 3f
+2:  ext.l %d0
+    divu #10,%d0
+    move.w %d0,%d1                     | (tens)
+    swap %d0                           | (units)
+{scb(s["stage"], 0x8400, "#0x%X" % ((left - 3) << 7))}
+    add.w %d1,%d1
+{tile_w(s["stage_digit"], 0, DIGIT_PALETTE).replace("#0x0,2(%a4)", "(%a1,%d1.w),2(%a4)")}
+{scb(s["stage_digit"], 0x8400, "#0x%X" % ((left + 37) << 7))}
+    add.w %d0,%d0
+{tile_w(second, 0, DIGIT_PALETTE).replace("#0x0,2(%a4)", "(%a1,%d0.w),2(%a4)")}
+{scb(second, 0x8000, "#0x07FF")}
+{scb(second, 0x8200, "#0x%X" % yfield(p170.STAGE_Y))}
+{scb(second, 0x8400, "#0x%X" % ((left + 44) << 7))}
+3:  moveq #0,%d0                       | the dots: the lines into this level
+    move.w 0x{MARATHON_ROWS:X},%d0
+    divu #{MARATHON_ROWS_A_LEVEL},%d0
+    swap %d0
+    cmp.w #9,%d0
+    bls.s 4f
+    moveq #9,%d0
+4:  move.w %d0,%d1
+    add.w %d0,%d0
+    add.w %d1,%d0
+    add.w %d0,%d0
+    lea dot_tiles(%pc),%a0
+    adda.w %d0,%a0
+    move.w #0x{s["dots"] * 64:X},%d2
+    moveq #2,%d4
+5:  move.w %d2,(%a4)
+    move.w (%a0)+,2(%a4)
+    move.w #0x{METER_PALETTE << 8:X},2(%a4)
+    add.w #64,%d2
+    dbf %d4,5b
+    moveq #0,%d0                       | the lines: their digits into a buffer, right to left
+    move.w 0x{MARATHON_ROWS:X},%d0
+    cmp.w #9999,%d0
+    bls.s 6f
+    move.w #9999,%d0
+6:  lea 0x{MARATHON + 32:X},%a0        | (spare RAM: MARATHON + 28 - 31)
+    moveq #0,%d3                       | d3: how many
+7:  divu #10,%d0
+    swap %d0
+    move.b %d0,-(%a0)
+    clr.w %d0
+    swap %d0
+    addq.w #1,%d3
+    tst.w %d0
+    bne.s 7b
+    move.w #{p170.HUD_X},%d2           | d2: the first's x (centred: 4 px a digit to the left)
+    move.w %d3,%d0
+    lsl.w #2,%d0
+    sub.w %d0,%d2
+    lea line_sprites(%pc),%a1
+    moveq #3,%d4
+8:  move.w (%a1)+,%d1                  | each of the 4 sprites: a digit, or not shown
+    tst.w %d3
+    beq.s 9f
+    subq.w #1,%d3
+    move.w %d1,%d0
+    lsl.w #6,%d0
+    move.w %d0,(%a4)
+    moveq #0,%d0
+    move.b (%a0)+,%d0
+    add.w %d0,%d0
+    move.l %a1,-(%sp)
+    lea digit_tiles(%pc),%a1
+    move.w (%a1,%d0.w),2(%a4)
+    move.l (%sp)+,%a1
+    move.w #0x{DIGIT_PALETTE << 8:X},2(%a4)
+    move.w %d1,%d0
+    add.w #0x8000,%d0
+    move.w %d0,(%a4)
+    move.w #0x07FF,2(%a4)
+    add.w #0x200,%d0
+    move.w %d0,(%a4)
+    move.w #0x{yfield(p170.METER_Y):X},2(%a4)
+    add.w #0x200,%d0
+    move.w %d0,(%a4)
+    move.w %d2,%d0
+    lsl.w #7,%d0
+    move.w %d0,2(%a4)
+    addq.w #8,%d2
+    bra.s 10f
+9:  add.w #0x8200,%d1
+    move.w %d1,(%a4)
+    clr.w 2(%a4)
+10: dbf %d4,8b
+{"".join(scb(s["meter"] + k, 0x8200, "#0") for k in range(3))}
+    movem.l (%sp)+,%d0-%d4/%a0-%a1/%a4
+99: rts
+digit_tiles:
+    .word {", ".join("0x%X" % t for t in digits)}
+dot_tiles:
+    .word {", ".join("0x%X" % t for t in dots)}
+line_sprites:
+    .word {", ".join("0x%X" % n for n in line_sprites)}
+""", why="Marathon: the HUD - LEVEL and its lines, LINES")
+    rom.write(calls[0], bytes.fromhex("4EF9") + code.to_bytes(4, "big") + bytes.fromhex("4E714E714E71"),
+              expect=jsr(at) + tail, why="patch 170's HUD: Marathon's after it (its caller's end taken over)")
+    # when the HUD goes (patch 170's hide: move.l a4,-(sp) ; lea 0x3C0000,a4 ; move.w #1,4(a4) ; SCB3 of 0x110 = 0):
+    # Marathon's own sprites too
+    head = bytes.fromhex("2F0C49F9003C0000397C0001000438BC") + (0x8200 + HUD).to_bytes(2, "big")
+    hide = rom.data.find(head, 0x30600)
+    assert hide > 0 and rom.data.find(head, hide + 2) < 0, "patch 170's HUD hide"
+    calls = [h for h in range(0x30600, len(rom.data) - 6, 2) if rom.data[h:h + 6] == jsr(hide)]
+    assert calls, "patch 170's HUD hide's calls"
+    code = rom.place_code(f"""
+    jsr 0x{hide:X}
+    cmp.w #0x{MARATHON_ON:X},0x{MARATHON:X}
+    bne.s 9f
+    move.l %a4,-(%sp)
+    lea 0x3C0000,%a4
+    move.w #1,4(%a4)
+{"".join(scb(OWN + k, 0x8200, "#0") for k in range(5))}
+    move.l (%sp)+,%a4
+9:  rts
+""", why="Marathon: its HUD sprites hidden with the HUD")
+    for h in calls:
+        rom.write(h, jsr(code), expect=jsr(hide), why="patch 170's HUD hide: Marathon's sprites too")
+
+
+def marathon_wallpapers(rom, is_marathon):
+    """Marathon's wallpaper transitions (see the knobs above). Patch 130 draws 1P Plus's wall (sprites 0x002-0x009,
+    14 tiles each) from its own table for the stage (8 x 14 (tile, attr), palette 0x60 + stage - set at power-on,
+    never changed); a transition writes the new stage's tiles over the old one's, each at its own frame (a table per
+    kind), from P1's play (sub-mode 12, after the game's own). The fade dims the old stage's palette, swaps every
+    tile while it's dark, and brings the new one's up from black (its colours written first thing in the vblank -
+    real hardware streaks otherwise - by the patch's vblank hook below); the old palette is put back after. At the
+    end the stage byte is set to it (so a redraw of the wall shows it)."""
+    import random
+    p130 = load_patch("130_big_blocks.py")
+    STAGE, WALL, DUR = 0x100907, 0x002, MARATHON_TRANSITION_FRAMES
+    GHOST_PENDING = 0x10C066        # patch 390's: 1 = the vblank writes the ghost's colour (and so the fade's)
+    hits = [h for h in range(0x30600, len(rom.data) - 12, 2)
+            if rom.data[h:h + 4] == bytes.fromhex("E54841F9") and rom.data[h + 8:h + 12] == bytes.fromhex("20300000")]
+    assert len(hits) == 1, "patch 130's wall table"
+    walls = rom.u32(hits[0] + 4)
+    assert all(rom.u32(walls + 4 * k) for k in range(6)), "patch 130: a wall picture for every stage"
+    # each kind: the frame (0 - DUR-1) each tile (sprite k, row r) changes at
+    order = [(k, r) for k in range(8) for r in range(14)]
+    rnd = order[:]
+    random.Random(7).shuffle(rnd)
+    when = {
+        "wipe_down": lambda k, r: r * DUR // 14,
+        "wipe_up": lambda k, r: (13 - r) * DUR // 14,
+        "dissolve": lambda k, r: rnd.index((k, r)) * DUR // len(order),
+        "diagonal": lambda k, r: (k + r) * DUR // 21,
+        "diagonal_back": lambda k, r: (7 - k + r) * DUR // 21,
+        "fade": lambda k, r: DUR // 2,
+    }
+    kinds = sorted(set(MARATHON_TRANSITIONS.values()))
+    tables = "".join("kind_%s:\n    .byte %s\n" % (kd, ", ".join(str(min(DUR - 1, when[kd](k, r))) for k, r in order))
+                     for kd in kinds)
+    by_stage = "    .long %s\n" % ", ".join("kind_" + MARATHON_TRANSITIONS[st + 1] for st in range(6))
+    fades = "    .long %s\n" % ", ".join(("fade_%d" % st) if MARATHON_TRANSITIONS[st + 1] == "fade" else "0"
+                                         for st in range(6))
+    assert MARATHON_TRANSITIONS[1] != "fade" and MARATHON_TRANSITIONS[2] != "fade", "the fade: not on palette 0x60"
+
+    def scaled(word, s):
+        if s >= 1:
+            return word
+        ch = [((word >> sh) & 15) << 1 | (word >> lo) & 1 for sh, lo in ((8, 14), (4, 13), (0, 12))]
+        r, g, b = (int(c * s + 0.5) for c in ch)
+        return (r & 1) << 14 | (g & 1) << 13 | (b & 1) << 12 | (r >> 1) << 8 | (g >> 1) << 4 | (b >> 1)
+    # a fade's colours, each vblank 1 - DUR+1: (palette, 15 colours)
+    fade_s = ""
+    half = DUR // 2
+    for st in range(6):
+        if MARATHON_TRANSITIONS[st + 1] != "fade":
+            continue
+        old_st = (st - 1) % 6
+        cols = lambda stg: [int(w, 16) for w in p130.WALL_PALETTES[stg].split()][1:16]
+        rows = []
+        for v in range(1, DUR + 2):           # vblank v (the main loop of frame v - 1 asks for it)
+            if v <= half - 1:
+                s_ = 1 - v / (half - 1)
+                rows.append((0x60 + old_st, [scaled(w, round(s_ * 16) / 16) for w in cols(old_st)]))
+            elif v == half:
+                rows.append((0x60 + st, [0] * 15))
+            elif v <= DUR:
+                s_ = (v - half) / (DUR - half)
+                rows.append((0x60 + st, [scaled(w, round(s_ * 16) / 16) for w in cols(st)]))
+            else:
+                rows.append((0x60 + old_st, cols(old_st)))
+        fade_s += "fade_%d:\n" % st + "".join("    .long 0x%X\n    .word %s\n" % (0x400000 + 32 * pal + 2, ", ".join(
+            "0x%X" % w for w in c)) for pal, c in rows)
+    PLAY = 0x1FCA
+    slot = 0x19F6 + 4 * 12
+    assert rom.u32(slot) == PLAY
+    code = rom.place_code(f"""
+    jsr 0x{PLAY:X}
+{is_marathon}
+    bne.w 9f
+    tst.w 0x{MARATHON_TX:X}
+    beq.w 9f
+    movem.l %d0-%d5/%a0-%a4,-(%sp)
+    move.w 0x{MARATHON_TX:X},%d3       | d3: this frame (0 on)
+    subq.w #1,%d3
+    move.w 0x{MARATHON_TX_STAGE:X},%d4
+    lsl.w #2,%d4
+    lea 0x{walls:X},%a0
+    movea.l (%a0,%d4.w),%a1            | a1: the new wall's (tile, attr), sprite by sprite
+    lea by_stage(%pc),%a0
+    movea.l (%a0,%d4.w),%a2            | a2: when each tile changes
+    lea fades(%pc),%a0
+    move.l (%a0,%d4.w),%d0             | a fade: the next vblank's colours
+    beq.s 1f
+    movea.l %d0,%a0
+    move.w %d3,%d0
+    mulu #34,%d0
+    adda.l %d0,%a0
+    move.l %a0,0x{MARATHON_PAL_PTR:X}
+    addq.l #4,0x{MARATHON_PAL_PTR:X}
+    move.l (%a0),0x{MARATHON_PAL_TO:X}
+    move.b #1,0x{GHOST_PENDING:X}      | (written by the vblank's ghost branch)
+1:  lea 0x3C0000,%a4
+    move.w #1,4(%a4)
+    move.w #{WALL * 64},%d1            | d1: the tile's place in VRAM
+    moveq #7,%d4
+2:  moveq #13,%d5
+3:  cmp.b (%a2)+,%d3
+    bne.s 4f
+    move.w %sr,-(%sp)
+    ori.w #0x0700,%sr
+    move.w %d1,(%a4)
+    nop
+    move.w (%a1),2(%a4)
+    nop
+    move.w 2(%a1),2(%a4)
+    move.w (%sp)+,%sr
+4:  addq.l #4,%a1
+    addq.w #2,%d1
+    dbf %d5,3b
+    add.w #64-28,%d1
+    dbf %d4,2b
+    addq.w #1,0x{MARATHON_TX:X}
+    cmp.w #{DUR + 1},0x{MARATHON_TX:X}
+    bls.s 8f
+    clr.w 0x{MARATHON_TX:X}            | done: the stage byte follows (a redraw of the wall shows this one)
+    move.b 0x{MARATHON_TX_STAGE + 1:X},0x{STAGE:X}
+8:  movem.l (%sp)+,%d0-%d5/%a0-%a4
+9:  rts
+by_stage:
+{by_stage}fades:
+{fades}{tables}    .even
+{fade_s}""", why="Marathon: the wallpaper's transitions")
+    rom.write(slot, code.to_bytes(4, "big"), expect=PLAY.to_bytes(4, "big"), why="P1's play: Marathon's wallpapers")
+    # the vblank: a fade's colours, first thing - with the ghost's colour (patch 390's vblank, its ghost branch: only
+    # when the ghost's colour waits, so nothing more for the rest of the game - a check there each frame shifted the
+    # busy how-to-play's timing); a fade's colours set the ghost's flag too
+    GHOST_PENDING, GHOST_VALUE, GHOST_COLOUR = 0x10C066, 0x10C068, 0x401E02
+    old = bytes.fromhex("33F9") + GHOST_VALUE.to_bytes(4, "big") + GHOST_COLOUR.to_bytes(4, "big")
+    hits = [h for h in range(0x30600, len(rom.data) - 10, 2) if rom.data[h:h + 10] == old]
+    assert len(hits) == 1 and rom.data[hits[0] - 6:hits[0]] == bytes.fromhex("4239") + GHOST_PENDING.to_bytes(4, "big"), \
+        "patch 390's vblank: the ghost's colour"
+    code = rom.place_code(f"""
+    move.w 0x{GHOST_VALUE:X},0x{GHOST_COLOUR:X}
+    tst.l 0x{MARATHON_PAL_TO:X}
+    beq.s 9f
+    cmp.w #0x{MARATHON_ON:X},0x{MARATHON:X}   | (power-on RAM is random: only in Marathon)
+    bne.s 9f
+    movem.l %d0/%a0-%a1,-(%sp)
+    movea.l 0x{MARATHON_PAL_PTR:X},%a0
+    movea.l 0x{MARATHON_PAL_TO:X},%a1
+    clr.l 0x{MARATHON_PAL_TO:X}
+    moveq #14,%d0
+1:  move.w (%a0)+,(%a1)+
+    dbf %d0,1b
+    movem.l (%sp)+,%d0/%a0-%a1
+9:  rts
+""", why="the vblank: Marathon's wallpaper fade colours (with the ghost's)")
+    rom.write(hits[0], jsr(code) + bytes.fromhex("4E714E71"), expect=old,
+              why="the vblank's ghost colour: Marathon's fade colours with it")
+
+
+
+# The title's main menu on one line (the user, 2026-12-27: "keep it to one line with arrows pointing left and right"):
+#       <  1 PLAYER PLUS  >        Left / Right go round 1 PLAYER PLUS, ORIGINAL GAME, MARATHON, OPTIONS (wrapping)
+# The arrows stay put and the name changes between them (mock-up A, the user's pick). It opens on 1 PLAYER PLUS
+# (back from OPTIONS: on OPTIONS). Up / Down do nothing. A (or Start) picks, as before; B does nothing (as since
+# b_keeps_the_title_menu); the menu still closes by its time-out.
+TITLE_MENU = ["1 PLAYER PLUS", "ORIGINAL GAME", "MARATHON", "OPTIONS"]
+TITLE_MENU_ROW = 25             # the line (the old menu's middle row; rows 24 and 26 kept clear)
+TITLE_MENU_ARROWS = "art/title_menu/arrows.png"   # the two arrows (32 x 8: 16 px each), the user's to draw
+TITLE_MENU_COLOURS = [0x0000, 0x0000, 0x0888, 0x7AAA, 0x0EEE, 0x6A50, 0x6D10, 0x0BBB, 0x6A3C, 0x4FB1, 0x3A9F,
+                      0x1BAF, 0x3CBF, 0x7DCF, 0x7FFF, 0x0000]   # fix palette 0 on the title (the menu's text)
+TITLE_MENU_LEFT = 11            # the left arrow's column; the name in 13 columns from 2 after it, then the right arrow
+
+
+def title_menu_one_line(rom):
+    """Patch 100's main menu (the title's wait jumps to it) is replaced while it's open: the title's wait now comes
+    here first. Closed, OPTIONS (MENU 2) and the sound test go on to patch 100's code as before (it hands them on).
+    MARATHON starts like LEVEL SELECT's level 1 in 1 PLAYER PLUS with Marathon's mark (no story or how-to-play)."""
+    m = load_patch("040_title_menu.py")
+    p100 = load_patch("100_one_player_plus.py")
+    hud = load_patch("170_hud.py")
+    assert rom.u16(m.TITLE_WAIT) == 0x4EF9
+    menu100 = rom.u32(m.TITLE_WAIT + 2)
+    assert rom.u16(menu100) == 0x4A39 and rom.u32(menu100 + 2) == HOME, "patch 100's main menu"
+    # the arrows: art/title_menu/arrows.png (32 x 8: the left arrow in 16 px - its column and the space after it, so a
+    # shadow can spill over - then the right one in 16 px: the space before it and its column; the title text's
+    # colours - fix palette 0). An empty half-column is the font's space; the right arrow, unchanged (or left
+    # empty), is the font's own
+    from png_tiles import read_indices, neo_to_rgb
+    colours = [neo_to_rgb(w) for w in TITLE_MENU_COLOURS]
+    colours[1] = (255, 0, 254)                         # (index 1 is black too: the font's black is 15)
+    px = read_indices(TITLE_MENU_ARROWS, colours)
+    if (len(px), len(px[0])) != (8, 32):
+        raise SystemExit(TITLE_MENU_ARROWS + ": should be 32 x 8 pixels")
+    cell = lambda k: [row[8 * k:8 * k + 8] for row in px]
+    space = m.SMALL[" "]
+    def tile(k, why):
+        t = cell(k)
+        if not any(map(any, t)):
+            return space
+        if k == 3 and t == hud.fix_tile(rom, m.ARROW & 0xFFF):
+            return m.ARROW
+        return rom.add_fix_tile(t, why=why)
+    ends = [tile(0, "title menu: the left arrow"), tile(1, "title menu: the left arrow's right edge"),
+            tile(2, "title menu: the right arrow's left edge"), tile(3, "title menu: the right arrow")]
+    if ends[3] == space and ends[2] == space:
+        ends[3] = m.ARROW
+    lines = []
+    for name in TITLE_MENU:
+        pad = (13 - len(name)) // 2
+        text = (" " * pad + name).ljust(13)
+        lines.append(ends[:2] + [m.SMALL[c] for c in text] + ends[2:])
+    at = lambda row, col: 0x7000 + col * 32 + row
+    sound = (f"    movem.l %d1/%a0,-(%sp)\n    move.b #0x{m.SOUND_MOVE:X},0x{m.SOUND_COMMAND:X}\n"
+             f"    jsr 0x{m.QUEUE_SOUND:X}\n    movem.l (%sp)+,%d1/%a0\n")
+    fix_clear = rom.u32(m.FIX_CLEAR_CALL + 2)
+    n = len(TITLE_MENU)
+    code = rom.place_code(f"""
+    tst.b 0x{HOME:X}
+    bne.w old
+    moveq #0,%d0
+    move.b 0x{m.PENDING:X},%d0
+    beq.w 1f
+    clr.b 0x{m.PENDING:X}              | open the menu: on 1 PLAYER PLUS, or back from OPTIONS on OPTIONS
+    moveq #0,%d1
+    cmp.b #2,%d0
+    bne.w 2f
+    moveq #3,%d1
+2:  move.b %d1,0x{m.CURSOR:X}
+    move.b #1,0x{m.MENU:X}
+    clr.w 0x{m.IDLE:X}
+    clr.b 0x{p100.PLUS:X}
+1:  cmp.b #1,0x{m.MENU:X}
+    beq.w menu
+old:
+    jmp 0x{menu100:X}                  | closed, OPTIONS ...: patch 100's code, as before
+menu:
+    move.w #60,232(%a6)                | keep the title step going
+    movem.l %d0-%d3/%a0-%a1,-(%sp)
+    move.b 0x{m.P1_NEW:X},%d1
+    or.b 0x{m.P2_NEW:X},%d1
+    tst.b 0x{m.SELECT:X}
+    beq.w 2f
+    clr.b 0x{m.SELECT:X}
+    bset #4,%d1                        | Start = A
+2:  tst.b %d1
+    beq.w 3f
+    clr.w 0x{m.IDLE:X}
+    bra.w 4f
+3:  addq.w #1,0x{m.IDLE:X}
+    cmp.w #{m.MENU_IDLE_FRAMES},0x{m.IDLE:X}
+    bhs.w idle
+4:  btst #2,%d1                        | Left (round to the last)
+    beq.w 2f
+    subq.b #1,0x{m.CURSOR:X}
+    bpl.w 3f
+    move.b #{n - 1},0x{m.CURSOR:X}
+    bra.w 3f
+2:  btst #3,%d1                        | Right (round to the first)
+    beq.w 5f
+    addq.b #1,0x{m.CURSOR:X}
+    cmp.b #{n - 1},0x{m.CURSOR:X}
+    bls.w 3f
+    clr.b 0x{m.CURSOR:X}
+3:
+{sound}
+5:  btst #4,%d1
+    beq.w draw
+    move.b 0x{m.CURSOR:X},%d0
+    cmp.b #3,%d0
+    beq.w options
+    clr.w 0x{MARATHON:X}
+    clr.b 0x{MARATHON_FLAG:X}
+    clr.b 0x{m.LEVEL_START:X}          | 1 PLAYER PLUS / ORIGINAL GAME: a game from the start
+    move.b #1,0x{p100.PLUS:X}
+    tst.b %d0
+    beq.w 6f
+    clr.b 0x{p100.PLUS:X}
+    cmp.b #2,%d0
+    bne.w 6f
+    move.b #1,0x{p100.PLUS:X}          | MARATHON: 1 PLAYER PLUS from level 1 (as LEVEL SELECT starts it), marked
+    clr.b 0x{m.START_AT:X}
+    move.b #1,0x{m.LEVEL_START:X}
+    move.w #0x{MARATHON_ON:X},0x{MARATHON:X}
+    move.b #1,0x{MARATHON_FLAG:X}
+6:  move.b #2,0x{m.USER_MODE:X}        | (started as PLAYER_START would)
+    move.b #1,0x{m.P1_PLAYING:X}
+    clr.b 0x{m.MENU:X}
+    bra.w blank
+options:
+    move.b #2,0x{m.MENU:X}             | OPTIONS: patch 080's (and the later pages) from the next frame
+    clr.b 0x{m.CURSOR:X}
+    movem.l %d0-%d7/%a0-%a5,-(%sp)
+    lea 0x10E000,%a0
+    moveq #17,%d0
+1:  clr.w (%a0)
+    lea 128(%a0),%a0
+    dbf %d0,1b
+    jsr 0x12A4
+    jsr 0x{fix_clear:X}
+    jsr 0x1278
+    movem.l (%sp)+,%d0-%d7/%a0-%a5
+    bra.w done
+idle:
+    clr.b 0x{m.PENDING:X}
+    clr.b 0x{m.MENU:X}
+    move.w #{m.TITLE_AFTER_MENU},232(%a6)
+blank:
+    bsr.w clear
+    bra.w done
+draw:
+    bsr.w clear
+    move.w #0x{at(TITLE_MENU_ROW, TITLE_MENU_LEFT):X},(%a0)
+    moveq #0,%d0
+    move.b 0x{m.CURSOR:X},%d0
+    mulu #34,%d0
+    lea lines,%a1
+    add.w %d0,%a1
+    moveq #16,%d0
+1:  move.w (%a1)+,2(%a0)
+    dbf %d0,1b
+done:
+    movem.l (%sp)+,%d0-%d3/%a0-%a1
+    rts
+| clear: the old menu's three rows (columns 11-29) blank; a0 = the VRAM port (step 32)
+clear:
+    lea 0x3C0000,%a0
+    move.w #32,4(%a0)
+    move.w #0x{at(24, TITLE_MENU_LEFT):X},%d2
+    moveq #2,%d3
+1:  move.w %d2,(%a0)
+    moveq #18,%d0
+2:  move.w #0x{m.BLANK:X},2(%a0)
+    dbf %d0,2b
+    addq.w #1,%d2
+    dbf %d3,1b
+    rts
+    .even
+lines:
+""" + "".join("    .word " + ", ".join("0x%04X" % t for t in ln) + "\n" for ln in lines),
+        why="the title's main menu on one line: < 1 PLAYER PLUS / ORIGINAL GAME / MARATHON / OPTIONS >")
+    rom.write(m.TITLE_WAIT, bytes.fromhex("4EF9") + code.to_bytes(4, "big"),
+              expect=bytes.fromhex("4EF9") + menu100.to_bytes(4, "big"), why="the title's wait: the one-line menu first")
