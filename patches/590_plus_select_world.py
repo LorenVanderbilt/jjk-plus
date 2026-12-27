@@ -834,6 +834,8 @@ def apply(rom):
     ending = ending_new_scene(rom, root)
     twinkling_stars(rom, ending)
     title_birds(rom, ending)
+    hud_score_as_printed(rom)
+    story_birds(rom, ending)
 
 
 def held_piece_hidden_off_the_floor(rom):
@@ -3693,3 +3695,179 @@ frames:                                | each frame, each bird: SCB4 (x), SCB3 (
     for n, (old, new) in enumerate(((FLASH, code), (TITLE_UP, code + 4))):
         rom.write(ATTRACT_STEPS + 4 * (8 + n), new.to_bytes(4, "big"), expect=old.to_bytes(4, "big"),
                   why="the attract's step %d: the title's birds" % (8 + n))
+
+
+def hud_score_as_printed(rom):
+    """CONTINUE -> the map showed a junk score (9872350) for 2 frames. The game's own trick: to have the score
+    printed again it sets it to one less (-1 after a CONTINUE) and leaves 1 point waiting (P1 +0x4A), added and
+    printed on its next pass (0x198A) - so its own print never sees the -1. Patch 170's HUD reads the score in
+    between (its digits, and its print when it gives the panel back); both now add the points still waiting when
+    the score is below 0 - only then: other points wait longer at times (a floor's end), and showing those early
+    would change the HUD elsewhere."""
+    for reg, what in ((0, "the HUD's digits"), (1, "the panel's print when the HUD goes")):
+        old = bytes.fromhex("2%d3900100900" % (2 * reg))          # patch 170: move.l P1_SCORE,d0 / d1
+        at = rom.data.find(old, 0x30600)
+        assert at > 0 and rom.data.find(old, at + 2) < 0, "patch 170's score read: " + what
+        code = rom.place_code(f"""
+    move.l 0x100900,%d{reg}
+    bpl.s 1f
+    move.l %d{1 - reg},-(%sp)
+    moveq #0,%d{1 - reg}
+    move.w 0x10064A,%d{1 - reg}
+    add.l %d{1 - reg},%d{reg}
+    move.l (%sp)+,%d{1 - reg}
+    tst.l %d{reg}
+1:  rts
+""", why="the HUD's score: plus the points waiting to be added (%s)" % what)
+        rom.write(at, bytes.fromhex("4EB9") + code.to_bytes(4, "big"), expect=old,
+                  why="the HUD's score read: as the game will print it (%s)" % what)
+
+
+# The story's birds (the user's, 2026-12-26, from mock-ups - "story_birds_v2"): while the story's cards show, the
+# ending's flock (BIRDS - the same birds, mirrored) flies left to right across the sky, hidden by the cards as it
+# passes behind them - the birds that later scatter from the tower on the title. Its knobs:
+STORY_BIRDS_START = 567                 # the story's time (card x 232 - its countdown) the lead bird is at the left (a frame early: the list shows a frame late)
+STORY_BIRDS_LEFT = 8                    # the lead bird's x then (the screen's left edge)
+STORY_BIRDS_RAISE = 20                  # px higher than in the ending (in the open sky on both sides of the cards)
+STORY_BIRDS_SPRITES = 0x056             # 9 sprites: above the story's 3 backgrounds (0x002-0x055), below its card
+                                        # (0x062 on) - free in the story (VRAM census)
+
+
+def story_birds(rom, ending):
+    """The story's birds (see the knobs above). The attract's step 2 (0x7196, the story) is wrapped: each frame the
+    birds' places are worked out from the story's own time (its card +0xE8 and countdown +0xE9 - so a save from
+    the middle of the story has them where they'd be), as the mock-up: x = left + 0.6 px a frame (rounded), the
+    ending's wing and bob cycles; through the sprite set-up list, the wings by their tile (from the frame before,
+    as the title's). Before and after the flock the sprites are put away (once)."""
+    dispatch, colours, palette = ending
+    LOADED, SHOWN = SCENE_RAM + 1, SCENE_RAM + 16
+    ATTRACT_STEPS, STORY, CARD, COUNTDOWN = 0x7018, 0x7196, 0x1006E8, 0x1006E9
+    assert rom.u32(ATTRACT_STEPS + 4 * 2) == STORY
+    assert BIRD_SPEED == 0.6, "the code's 3/5 px a frame"
+    colour = colours.index(BIRD_COLOUR) + 1
+    tiles = []
+    for shape in BIRD_SHAPES:
+        px = [[0] * 16 for _ in range(16)]
+        for x, y in shape:
+            px[y][x] = colour
+        t = rom.add_sprite_tile(px, why="the story's birds", share=True)
+        tiles.append((t & 0xFFFF, CLOUD_PALETTE << 8 | (t >> 16 & 15) << 4))
+    sprite_x = lambda t, dx: STORY_BIRDS_LEFT - 1 + (3 * t + 2) // 5 - dx
+    end = 0
+    while any(sprite_x(end, dx) < 320 for dx, _, _ in BIRDS):
+        end += 1
+    birds_s = "".join("    .word %d, %d, %d, %d\n" % (dx, y - STORY_BIRDS_RAISE, ph * 3, ph * 7) for dx, y, ph in BIRDS)
+    tiles_s = "".join("    .word 0x%X, 0x%X\n" % t_ for t_ in tiles)
+    code = rom.place_code(f"""
+    jsr 0x{STORY:X}
+    movem.l %d0-%d5/%a0-%a4,-(%sp)
+    moveq #0,%d3                       | the story's time, from the lead bird's start
+    move.b 0x{CARD:X},%d3
+    mulu #232,%d3
+    moveq #0,%d0
+    move.b 0x{COUNTDOWN:X},%d0
+    sub.w %d0,%d3
+    sub.w #{STORY_BIRDS_START},%d3
+    bmi.w 7f
+    cmp.w #{end},%d3
+    bge.w 7f
+    tst.b 0x{LOADED:X}                 | the colours (a save from before the title loaded them: here)
+    bne.s 1f
+    move.b #1,0x{LOADED:X}
+    lea 0x{0x400000 + CLOUD_PALETTE * 32 + 2:X},%a0
+    lea colours(%pc),%a1
+    moveq #14,%d0
+2:  move.w (%a1)+,(%a0)+
+    dbf %d0,2b
+1:  move.b #1,0x{SHOWN:X}
+    lea birds(%pc),%a2
+    lea 0x3C0000,%a4
+    move.w #{STORY_BIRDS_SPRITES},%d1
+    moveq #{len(BIRDS) - 1},%d4
+3:  jsr 0x2790                         | a bird: its place in the list (0 high: not shown)
+    move.w %d1,%d0
+    subq.w #1,%d0
+    move.w %d0,(%a0)+
+    move.w #0x0FFF,(%a0)+
+    clr.w (%a0)+
+    moveq #0,%d0                       | x: left + 3/5 px a frame (rounded) - its place after the lead bird
+    move.w %d3,%d0
+    mulu #3,%d0
+    addq.l #2,%d0
+    divu #5,%d0
+    add.w #{STORY_BIRDS_LEFT - 1},%d0
+    sub.w (%a2),%d0
+    cmp.w #-3,%d0
+    ble.s 5f
+    cmp.w #320,%d0
+    bge.s 5f
+    and.w #0x1FF,%d0
+    lsl.w #7,%d0
+    move.w %d0,(%a0)+
+    moveq #0,%d5                       | y: its height, and a 1 px bob on and off every 23 frames
+    move.w %d3,%d5
+    add.w 6(%a2),%d5
+    divu #23,%d5
+    and.w #1,%d5
+    add.w 2(%a2),%d5
+    move.w #496,%d0
+    sub.w %d5,%d0
+    and.w #0x1FF,%d0
+    lsl.w #7,%d0
+    addq.w #1,%d0
+    move.w %d0,(%a0)+
+    moveq #0,%d5                       | the wings: a step every 5 frames (the frame before's: it reaches the
+    move.w %d3,%d5                     | screen at once, the place with the next vblank's list)
+    beq.s 4f
+    subq.w #1,%d5
+4:  add.w 4(%a2),%d5
+    divu #5,%d5
+    and.w #3,%d5
+    move.b flap(%pc,%d5.w),%d5
+    lea tiles(%pc),%a3
+    adda.w %d5,%a3
+    move.w %d1,%d0
+    lsl.w #6,%d0
+    move.w %sr,-(%sp)
+    ori.w #0x0700,%sr
+    move.w #1,4(%a4)
+    move.w %d0,(%a4)
+    nop
+    nop
+    move.w (%a3)+,2(%a4)
+    nop
+    move.w (%a3),2(%a4)
+    move.w (%sp)+,%sr
+    bra.s 6f
+5:  clr.l (%a0)+                       | off the screen: not shown
+6:  addq.l #8,%a2
+    addq.w #1,%d1
+    dbf %d4,3b
+    bra.s 9f
+7:  tst.b 0x{SHOWN:X}                  | before or after the flock: the sprites put away, once
+    beq.s 9f
+    clr.b 0x{SHOWN:X}
+    moveq #{len(BIRDS) - 1},%d4
+    move.w #{STORY_BIRDS_SPRITES - 1},%d1
+8:  jsr 0x2790
+    move.w %d1,(%a0)+
+    move.w #0x0FFF,(%a0)+
+    clr.w (%a0)+
+    clr.l (%a0)+
+    addq.w #1,%d1
+    dbf %d4,8b
+9:  movem.l (%sp)+,%d0-%d5/%a0-%a4
+    rts
+
+flap:                                  | v - ^ - (a tile's offset)
+    .byte {", ".join(str(4 * f) for f in BIRD_FLAP)}
+    .even
+colours:
+    .word {", ".join("0x%04X" % w for w in palette)}
+tiles:                                 | v, -, ^ (tile, attributes)
+{tiles_s}
+birds:                                 | each bird: its x after the lead bird, y, wing and bob phases
+{birds_s}
+""", why="the story's birds: a flock crossing behind the story's cards")
+    rom.write(ATTRACT_STEPS + 4 * 2, code.to_bytes(4, "big"), expect=STORY.to_bytes(4, "big"),
+              why="the attract's step 2: the story's birds")
