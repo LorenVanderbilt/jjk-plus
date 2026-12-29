@@ -839,6 +839,11 @@ def apply(rom):
     marathon(rom)
     title_menu_one_line(rom)
     sound_test_music_labels(rom)
+    marathon_high_scores(rom)
+    level_start_no_how_to_play(rom)
+    marathon_start_straight_in(rom)
+    marathon_set_up_screen(rom)
+    marathon_game_over_no_piece(rom)
 
 
 def held_piece_hidden_off_the_floor(rom):
@@ -4897,3 +4902,1293 @@ tables: .long words0, {len(lists[0])}, words1, {len(lists[1])}, words2, {len(lis
 {data}""", why="the SOUND TEST: its three lines - MUSIC / VOICE / SOUND FX, the place and the label")
     rom.write(first, bytes.fromhex("4EF9") + code.to_bytes(4, "big"), expect=bytes.fromhex("4EF9") + pages.to_bytes(4, "big"),
               why="the title menu's hand-on: the SOUND TEST's lines after it")
+
+
+# ---- Marathon's game over and its own high scores (the user's picks, 2026-12-27) ----
+# GAME OVER with no CONTINUE; a name entry when the score makes the top 10 (the game's own screen, into Marathon's
+# own table); the MARATHON table after every Marathon game, and in the attract loop right after BEST PLAYERS. Its
+# columns RANK / NAME / SCORE / LINES, ranked by score. The table sits just after BEST PLAYERS' in the only memory the
+# game never wipes (0x100000-0x1000FF): kept till the power goes off on the AES - and on the MVS it is the cart's
+# battery-backed block, so kept for good there, like BEST PLAYERS.
+MARATHON_TABLE_DEFAULTS = [     # (the points, the lines) of its first entries - their names BEST PLAYERS' (SNK, NEO...)
+    (20000, 50), (15000, 40), (12000, 35), (10000, 30), (8000, 25), (6000, 20), (4000, 15), (3000, 10), (2000, 8),
+    (1000, 5)]
+MARATHON_HEADING = "art/marathon/heading.png"   # the big gold MARATHON (192 x 32: the picture's columns 4-15,
+                                                # rows 0-1) - drawn in the BEST PLAYERS picture's own colours
+MARATHON_HEADING_COLOURS = [(255, 0, 255), (64, 64, 64), (255, 241, 0), (255, 211, 0), (247, 176, 0),
+                            (217, 160, 0), (182, 117, 0), (160, 95, 0), (117, 79, 0), (255, 255, 0), (176, 0, 0),
+                            (225, 86, 0), (96, 96, 96), (138, 0, 0), (103, 0, 0), (38, 38, 117)]
+MT_NAMES = 0x1000A0         # Marathon's table, after BEST PLAYERS' (0x100000-0x10009F): 10 names (4 bytes each),
+MT_LINES = MT_NAMES + 40    # 10 line counts (words),
+MT_SCORES = MT_LINES + 20   # 10 scores (3 bytes each, in tens: byte by byte),
+MT_MARK = MT_SCORES + 30    # (word) 0x4D54 once the table is filled - to 0x1000FC
+M_AFTER = 0x10DAA2          # spare RAM (byte): a Marathon game has just ended - its table next
+M_SHOW = M_AFTER + 1        # (byte) the high-score screen shows Marathon's table
+M_HIGH = M_AFTER + 2        # (byte) Marathon's new entry (its rank + 1), to flash
+M_SAVE = M_AFTER + 3        # (byte) BEST PLAYERS' own new entry, while Marathon's flashes
+M_ROW = 0x10DAB0            # (29 words) a row being put together
+
+
+def marathon_high_scores(rom):
+    from png_tiles import read_indices
+    assert MT_MARK + 2 <= 0x100100
+    names, lines, scores = b"", b"", b""
+    for k, (points, n) in enumerate(MARATHON_TABLE_DEFAULTS):        # (BEST PLAYERS' first entries: 0x1044, 10 bytes)
+        assert points % 10 == 0
+        names += bytes(rom.data[0x1044 + 10 * k:0x1044 + 10 * k + 4])
+        lines += n.to_bytes(2, "big")
+        scores += (points // 10).to_bytes(3, "big")
+    defaults = names + lines + scores
+    data = lambda b: ", ".join("0x%04X" % int.from_bytes(b[i:i + 2], "big") for i in range(0, len(b), 2))
+
+    # the table filled the first time it is needed (the power on - or new battery memory on the MVS)
+    init = rom.place_code(f"""
+    cmp.w #0x4D54,0x{MT_MARK:X}
+    beq.s 9f
+    movem.l %d0/%a0-%a1,-(%sp)
+    lea defaults(%pc),%a0
+    lea 0x{MT_NAMES:X},%a1
+    move.w #{len(defaults) // 2 - 1},%d0
+1:  move.w (%a0)+,(%a1)+
+    dbf %d0,1b
+    move.w #0x4D54,0x{MT_MARK:X}
+    movem.l (%sp)+,%d0/%a0-%a1
+9:  rts
+defaults: .word {data(defaults)}
+""", why="Marathon's table: its first entries")
+    # BEST PLAYERS' own new entry back (after Marathon's table showed)
+    restore = rom.place_code(f"""
+    tst.b 0x{M_SHOW:X}
+    beq.s 9f
+    clr.b 0x{M_SHOW:X}
+    move.b 0x{M_SAVE:X},0x10054E
+9:  rts
+""", why="Marathon's table: BEST PLAYERS' own again")
+    show = rom.place_code(f"""
+    move.b #1,0x{M_SHOW:X}
+    move.b 0x10054E,0x{M_SAVE:X}
+    move.b 0x{M_HIGH:X},0x10054E
+    rts
+""", why="Marathon's table next: its new entry to flash")
+
+    # the name entry's check (0x233A: clr.b 0x10054E; 0x2344: lea 0x100000,a0 - then the 10 scores compared)
+    code = rom.place_code(f"""
+    jsr 0x{restore:X}
+    tst.b 0x{MARATHON_FLAG:X}
+    bne.s 1f
+    clr.b 0x10054E
+    rts
+1:  clr.b 0x{M_HIGH:X}
+    rts
+""", why="Marathon's name entry: its own new entry")
+    rom.write(0x233A, jsr(code), expect=bytes.fromhex("42390010054E"), why="the name entry's check: Marathon's own")
+    code = rom.place_code(f"""
+    tst.b 0x{MARATHON_FLAG:X}
+    bne.s 1f
+    lea 0x100000,%a0
+    jmp 0x234A
+1:  jsr 0x{init:X}
+    lea 0x{MT_SCORES:X},%a0
+    moveq #0,%d1
+2:  moveq #0,%d6
+    move.b (%a0)+,%d6
+    swap %d6
+    move.b (%a0)+,%d6
+    lsl.w #8,%d6
+    move.b (%a0)+,%d6
+    cmp.l %d6,%d0
+    bhs.s 3f
+    addq.w #1,%d1
+    cmp.w #10,%d1
+    blo.s 2b
+    jmp 0x2394
+3:  jmp 0x2362
+""", why="Marathon's name entry: its own table's scores")
+    rom.write(0x2344, bytes.fromhex("4EF9") + code.to_bytes(4, "big"), expect=bytes.fromhex("41F900100000"),
+              why="the name entry's check: Marathon's table")
+    # the insert (0x2454: lea 0x1000A0,a0 ; lea 0x100090,a1 - then the entries below moved down, the new one in)
+    code = rom.place_code(f"""
+    tst.b 0x{MARATHON_FLAG:X}
+    bne.s 1f
+    lea 0x1000A0,%a0
+    lea 0x100090,%a1
+    jmp 0x2460
+1:  moveq #0,%d0
+    move.b 262(%a6),%d0
+    moveq #8,%d1
+2:  cmp.w %d0,%d1
+    blt.s 3f
+    move.w %d1,%d2
+    lsl.w #2,%d2
+    lea 0x{MT_NAMES:X},%a0
+    move.l (%a0,%d2.w),4(%a0,%d2.w)
+    move.w %d1,%d2
+    add.w %d2,%d2
+    lea 0x{MT_LINES:X},%a0
+    move.w (%a0,%d2.w),2(%a0,%d2.w)
+    move.w %d1,%d2
+    mulu #3,%d2
+    lea 0x{MT_SCORES:X},%a0
+    add.w %d2,%a0
+    move.b (%a0),3(%a0)
+    move.b 1(%a0),4(%a0)
+    move.b 2(%a0),5(%a0)
+    subq.w #1,%d1
+    bra.s 2b
+3:  move.w %d0,%d2
+    lsl.w #2,%d2
+    lea 0x{MT_NAMES:X},%a0
+    move.l 256(%a6),(%a0,%d2.w)
+    move.w %d0,%d2
+    add.w %d2,%d2
+    lea 0x{MT_LINES:X},%a0
+    move.w 0x{MARATHON_ROWS:X},(%a0,%d2.w)
+    move.w %d0,%d2
+    mulu #3,%d2
+    lea 0x{MT_SCORES:X},%a0
+    add.w %d2,%a0
+    move.l 768(%a6),%d1
+    cmp.l #0xFFFFFF,%d1
+    bls.s 4f
+    move.l #0xFFFFFF,%d1
+4:  move.b %d1,2(%a0)
+    lsr.l #8,%d1
+    move.b %d1,1(%a0)
+    lsr.l #8,%d1
+    move.b %d1,(%a0)
+    addq.b #1,%d0
+    move.b %d0,0x{M_HIGH:X}
+    addq.b #1,108(%a6)
+    move.b #1,123(%a6)
+    rts
+""", why="Marathon's name entry: into its own table - the name, the score, the lines")
+    rom.write(0x2454, bytes.fromhex("4EF9") + code.to_bytes(4, "big") + bytes.fromhex("4E714E714E71"),
+              expect=bytes.fromhex("41F9001000A043F900100090"), why="the high score's insert: Marathon's table")
+
+    # no CONTINUE (0x24A4: cmpi.b #100,780(a6)): the way the game goes with no credits left
+    code = rom.place_code(f"""
+    tst.b 0x{MARATHON_FLAG:X}
+    bne.s 1f
+    cmpi.b #100,780(%a6)
+    beq.s 2f
+    jmp 0x24AE
+2:  jmp 0x24C6
+1:  clr.b 132(%a6)
+    move.b #24,108(%a6)
+    move.b #1,0x{M_AFTER:X}
+    rts
+""", why="Marathon: GAME OVER, no CONTINUE")
+    rom.write(0x24A4, bytes.fromhex("4EF9") + code.to_bytes(4, "big"), expect=bytes.fromhex("0C2E0064030C"),
+              why="the continue: none in Marathon")
+    # the game's end (0x17C0: tst.b 0x10054E - a new high score: the table next): after Marathon, its table
+    code = rom.place_code(f"""
+    jsr 0x{restore:X}
+    tst.b 0x{M_AFTER:X}
+    beq.s 1f
+    clr.b 0x{M_AFTER:X}
+    jsr 0x{init:X}
+    jsr 0x{show:X}
+    moveq #1,%d0
+    rts
+1:  tst.b 0x10054E
+    rts
+""", why="Marathon: its table after the game")
+    rom.write(0x17C0, jsr(code), expect=bytes.fromhex("4A390010054E"), why="the game's end: Marathon's table")
+    # the title's start: BEST PLAYERS' own new entry back, if a game started in Marathon's table
+    TITLE_START = 0x7068
+    prev = rom.u32(TITLE_START + 2)
+    code = rom.place_code(f"""
+    clr.b 0x{M_AFTER:X}
+    jsr 0x{restore:X}
+    jmp 0x{prev:X}
+""", why="Marathon's table: not after the title's start")
+    rom.write(TITLE_START, jsr(code), expect=jsr(prev), why="the title's start: Marathon's table off")
+
+    # the screen: steps 14-16 of the attract (0x7756 the picture, 0x7792 a row a frame, 0x7850 the wait)
+    STEPS = 0x7018
+    pic = rom.u32(0x1BB0A + 0x67 * 4)
+    cols, rows = rom.u16(pic) + 1, rom.u16(pic + 2) + 1
+    words = [rom.u16(pic + 4 + 2 * i) for i in range(cols * rows * 2)]
+    px = read_indices(MARATHON_HEADING, MARATHON_HEADING_COLOURS)
+    assert len(px) == 32 and len(px[0]) == 192, "the heading is 192 x 32"
+    for c in range(12):
+        for r in range(2):
+            tile = [row[c * 16:c * 16 + 16] for row in px[r * 16:r * 16 + 16]]
+            t = rom.add_sprite_tile(tile, why="the MARATHON heading", share=True)
+            at = ((c + 4) * rows + r) * 2
+            words[at] = t & 0xFFFF
+            words[at + 1] = (words[at + 1] & 0xFF0F) | ((t >> 16) << 4)
+    msg = rom.u32(0x2A5DE + 54 * 4)
+    head = []
+    a = msg
+    while rom.u16(a):
+        n = rom.data[a + 3] + 1
+        head += [rom.u16(a), rom.u16(a + 2)] + [rom.u16(a + 4 + 2 * i) for i in range(n)]
+        a += 4 + 2 * n
+    i = head.index(0x73C7)
+    assert head[i + 2:i + 7] == [0x0A12, 0x0A13, 0x0A00, 0x0A06, 0x0A04], "the header's STAGE"
+    head[i + 2:i + 7] = [0x0A00 + ord(c) - 65 for c in "LINES"]
+    head.append(0)
+    code = rom.place_code(f"""
+    tst.b 0x{M_SHOW:X}
+    bne.s 1f
+    jmp 0x{rom.u32(STEPS + 14 * 4):X}
+1:  jsr 0x{init:X}
+    clr.b 0x100547
+    jsr 0x75C6
+    lea picture(%pc),%a0
+    move.w #0x3480,%d1
+    jsr 0x8EC6
+    jsr 0x2790
+    move.w #0xD1,(%a0)+
+    move.w #0x0FFF,(%a0)+
+    move.w #0x13,(%a0)+
+    move.w #0,(%a0)+
+    move.w #0xF80E,(%a0)+
+    moveq #0,%d2
+    lea header(%pc),%a0
+    jsr 0x8CFA
+    clr.b 247(%a6)
+    addq.b #1,240(%a6)
+    rts
+    .even
+header: .word {", ".join("0x%04X" % w for w in head)}
+picture: .word {cols - 1}, {rows - 1}, {", ".join("0x%04X" % w for w in words)}
+""", why="Marathon's table: its picture (the MARATHON heading) and its header (LINES)")
+    rom.write(STEPS + 14 * 4, code.to_bytes(4, "big"), expect=(0x7756).to_bytes(4, "big"), why="the table: Marathon's")
+    code = rom.place_code(f"""
+    tst.b 0x{M_SHOW:X}
+    bne.s 1f
+    jmp 0x{rom.u32(STEPS + 15 * 4):X}
+1:  movem.l %d3-%d7/%a2-%a5,-(%sp)
+    lea 0x{M_ROW:X},%a3
+    moveq #28,%d0
+2:  move.w #0x0420,(%a3)+
+    dbf %d0,2b
+    lea 0x2B4D2,%a4
+    lea 0x{M_ROW:X},%a3
+    moveq #0,%d5
+    move.b 247(%a6),%d5
+    move.w %d5,%d3
+    addq.w #1,%d3
+    cmp.w #10,%d3
+    bne.s 3f
+    move.w 2(%a4),0(%a3)
+    moveq #0,%d3
+3:  add.w %d3,%d3
+    move.w (%a4,%d3.w),2(%a3)
+    move.w %d5,%d3
+    lsl.w #2,%d3
+    lea 0x{MT_NAMES:X},%a5
+    add.w %d3,%a5
+    moveq #3,%d4
+    lea 14(%a3),%a2
+4:  moveq #0,%d1
+    move.b (%a5)+,%d1
+    add.w %d1,%d1
+    move.w (%a4,%d1.w),(%a2)+
+    dbf %d4,4b
+    move.w (%a4),38(%a3)
+    move.w %d5,%d3
+    mulu #3,%d3
+    lea 0x{MT_SCORES:X},%a5
+    add.w %d3,%a5
+    moveq #0,%d6
+    move.b (%a5)+,%d6
+    swap %d6
+    move.b (%a5)+,%d6
+    lsl.w #8,%d6
+    move.b (%a5)+,%d6
+    cmp.l #999999,%d6
+    bls.s 5f
+    move.l #999999,%d6
+5:  lea 38(%a3),%a2
+    bsr.s number
+    move.w %d5,%d3
+    add.w %d3,%d3
+    lea 0x{MT_LINES:X},%a5
+    moveq #0,%d6
+    move.w (%a5,%d3.w),%d6
+    lea 58(%a3),%a2
+    bsr.s number
+    move.l 0x100300,%a1
+    move.w %d5,%d0
+    add.w %d0,%d0
+    lea 0x783C,%a0
+    move.w (%a0,%d0.w),%d0
+    sub.w #32,%d0
+    move.w %d0,(%a1)+
+    move.w #28,(%a1)+
+    moveq #28,%d0
+6:  move.w (%a3)+,(%a1)+
+    dbf %d0,6b
+    move.l %a1,0x100300
+    clr.w (%a1)
+    movem.l (%sp)+,%d3-%d7/%a2-%a5
+    addq.b #1,247(%a6)
+    cmpi.b #10,247(%a6)
+    bne.s 9f
+    move.w #320,232(%a6)
+    addq.b #1,240(%a6)
+9:  rts
+number:                 | d6.l: the value - its digits right to left, before a2
+    move.l %d6,%d2
+    clr.w %d2
+    swap %d2
+    divu #10,%d2
+    move.l %d2,%d7
+    move.w %d6,%d2
+    divu #10,%d2
+    swap %d7
+    move.w %d2,%d7
+    swap %d2
+    add.w %d2,%d2
+    move.w (%a4,%d2.w),-(%a2)
+    move.l %d7,%d6
+    bne.s number
+    rts
+""", why="Marathon's table: a row a frame - the rank, the name, the score (7 digits), the lines")
+    rom.write(STEPS + 15 * 4, code.to_bytes(4, "big"), expect=(0x7792).to_bytes(4, "big"), why="the table's rows: Marathon's")
+    code = rom.place_code(f"""
+    tst.w 232(%a6)
+    bne.s 1f
+    tst.b 0x{M_SHOW:X}
+    bne.s 1f
+    jsr 0x{init:X}
+    jsr 0x{show:X}
+    move.b #14,240(%a6)
+    rts
+1:  tst.w 232(%a6)
+    bne.s 2f
+    jsr 0x{restore:X}
+2:  jmp 0x{rom.u32(STEPS + 16 * 4):X}
+""", why="BEST PLAYERS, then Marathon's table")
+    rom.write(STEPS + 16 * 4, code.to_bytes(4, "big"), expect=(0x7850).to_bytes(4, "big"), why="the table's end: Marathon's next")
+
+
+def level_start_no_how_to_play(rom):
+    """A MARATHON (or LEVEL SELECT) start showed ~20 frames of the how-to-play (the user, 2026-12-27): the game
+    always sets the how-to-play up (top mode 0: 0x6F98 - at a game's start: 0x10FDAF 2 and no new high score) and
+    only then sees it is to be skipped (mode 1: 0x6D46 - patch 040 counts a level-select start as A pressed), so it
+    was drawn and faded out. Now a 1P Plus level-select start goes from mode 0 straight to the how-to-play's own end
+    (0x6F46: the scores cleared, both players set up, the fix layer cleared, on to mode 2) after mode 0's own clears
+    (the objects, the sprites) - nothing of it drawn - with the screen black at once: the second colour bank cleared
+    here and shown, as the how-to-play's fade leaves it (HTP_STATE 2: its vblank code holds the black till the next
+    screen is up, then puts bank 0 back) - so the select isn't seen either.
+    Also: mode 0 is the attract too when there's a new high score (0x10054E) - else, after a game, a game's start;
+    while Marathon's table shows (its new entry, often none, in 0x10054E) it's the attract whatever."""
+    LEVEL_START = load_patch("040_title_menu.py").LEVEL_START
+    TOP_MODES = 0x175A
+    first = rom.u32(TOP_MODES)
+    assert first == 0x6F98
+    assert rom.u16(0x6FC0) == 0x4EB9, "mvs_coins's credit at the game's start"
+    take = rom.u32(0x6FC2)                 # (it ends: moveq #17,d0 ; lea 0x10E000,a0 ; rts)
+    code = rom.place_code(f"""
+    tst.b 0x{M_SHOW:X}
+    beq.s 1f
+    lea 0x100600,%a6                   | Marathon's table: the attract (as 0x6F98-0x6FB0 with a high score)
+    tst.w 232(%a6)
+    beq.s 0f
+    subq.w #1,232(%a6)
+0:  jmp 0x700A
+1:  tst.b 0x{LEVEL_START:X}
+    beq.s 8f
+    tst.b 0x{HOME:X}                   | (the home console: both machines)
+    bne.s 8f
+    tst.b 0x10C036
+    beq.s 8f
+    tst.b 0x10054E
+    bne.s 8f
+    cmpi.b #2,0x10FDAF
+    bne.s 8f
+    move.b %d0,0x3A000F                | black: the second bank, cleared, shown
+    lea 0x400000,%a0
+    moveq #0,%d1
+    move.w #2047,%d0
+3:  move.l %d1,(%a0)+
+    dbf %d0,3b
+    move.b #16,0x{HTP_CLEARED:X}
+    clr.b 0x{HTP_COUNT:X}
+    clr.b 0x{HTP_HOLD:X}
+    move.b #2,0x{HTP_STATE:X}
+    jsr 0x{take:X}                     | mode 0's clears (0x6FC0-0x6FD8) - first mvs_coins's credit (the MVS)
+4:  clr.w (%a0)
+    add.w #128,%a0
+    dbf %d0,4b
+    jsr 0x12A4
+    jsr 0x1278
+    move.b #1,0x100546
+    jmp 0x6F46
+8:  jmp 0x{first:X}
+""", why="a 1P Plus level-select start (MARATHON too): no how-to-play, black till the next screen")
+    rom.write(TOP_MODES, code.to_bytes(4, "big"), expect=first.to_bytes(4, "big"),
+              why="the how-to-play: none on a level-select start")
+
+
+def marathon_start_straight_in(rom):
+    """Marathon's start (the user, 2026-12-27): no tower map before the game, and READY alone (no STAGE 1 /
+    FLOOR 1 above it).
+      * The map: player sub-mode 5 (0x1C80) draws it and its markers (after the HUD's text: 0x2800), sub-mode 6 waits
+        256 frames on it (or A), then the HUD's song cleared (132), 121 = 31, on to 7 (the well's frame). In Marathon
+        sub-mode 5 now does the HUD's text, blanks the map's sprites (the select's picture was left in them, seen
+        under the bricks' build) and goes on to 7 as 6 would.
+      * The floor's start (sub-mode 11, its timer out: 0x1F54) prints STAGE n, FLOOR n, READY - in Marathon READY."""
+    SUBS = 0x19F6
+    five = rom.u32(SUBS + 5 * 4)
+    assert five == 0x1C80
+    code = rom.place_code(f"""
+    tst.b 0x{MARATHON_FLAG:X}
+    bne.s 1f
+    jmp 0x{five:X}
+1:  jsr 0x2800
+    lea blank(%pc),%a0                 | the map's sprites (slot 4: 0x0480, 8 x 14) blank - the select's picture
+    move.w #0x0480,%d1                 | was still in them
+    jsr 0x8EC6
+    clr.w 72(%a6)
+    clr.b 132(%a6)
+    move.b #7,108(%a6)
+    move.b #31,121(%a6)
+    rts
+    .even
+blank: .word 7, 13{", 0x00FF, 0x0000" * (8 * 14)}
+""", why="Marathon: no map before the game")
+    rom.write(SUBS + 5 * 4, code.to_bytes(4, "big"), expect=five.to_bytes(4, "big"), why="sub-mode 5: Marathon skips the map")
+    old = bytes.fromhex("7000D02E03074EBA6D7C" "705BD02E03084EBA6D72")
+    code = rom.place_code(f"""
+    tst.b 0x{MARATHON_FLAG:X}
+    bne.s 9f
+    moveq #0,%d0
+    add.b 775(%a6),%d0
+    jsr 0x8CD8
+    moveq #91,%d0
+    add.b 776(%a6),%d0
+    jsr 0x8CD8
+9:  rts
+""", why="Marathon: READY alone at the start")
+    rom.write(0x1F54, jsr(code) + bytes.fromhex("4E71") * 7, expect=old, why="the floor's start text: Marathon's READY alone")
+
+
+# Marathon's way in (the user, 2026-12-28: "after selecting Marathon we should find a way to transition to the brick
+# screen. there should be an overlay on the brick screen for some selections like level ... with ready? at the top"):
+# MARATHON on the title dissolves the title to black; the game sets up out of sight; the full brick wall dissolves
+# in with a box over the well - READY? (picked at first: A starts) and LEVEL < 1 > (Left / Right: the level to start
+# on). A: the box goes, the wall crumbles, the game starts on that level. B: back to the title, on MARATHON. Their
+# picks: a solid box (dark brown, gold edge), no SPEED (the level sets it), a dissolve both ways.
+MSU_DISSOLVE_FRAMES = 24        # how long each dissolve takes (60 = a second)
+MSU_LEVELS = 15                 # LEVEL goes 1 - this (and round)
+MSU_BOX_LEFT, MSU_BOX_TOP = 12, 8   # the box's top-left corner (text-layer column, row): 16 columns x 9 rows
+# MUSIC (the user, 2026-12-28: "the regular stage music for each level, not the faster hurry versions ... default on
+# MIX, which will change the music to each levels track when you advance to that level and the background changes";
+# their pick: A, the name on the line - MUSIC < 4B >). Each: (its name, at most 3 letters; the song table's number)
+MSU_MUSIC_CHOICES = [("MIX", None), ("1", 0x02), ("1B", 0x14), ("2", 0x05), ("3", 0x08), ("4", 0x0B), ("4B", 0x1D),
+                     ("5", 0x0E), ("6", 0x11), ("6B", 0x23)]
+MSU_MIX = [0x02, 0x05, 0x08, 0x0B, 0x0E, 0x11,     # MIX: levels 1-6 stages 1-6 (as their wallpapers),
+           0x14, 0x05, 0x08, 0x1D, 0x0E, 0x23]     # 7-12 the second half's (1B 2 3 4B 5 6B: the game's own), round
+MSU_STAGE_SONGS = (0x02, 0x25)  # the song table's stage songs (and their faster ones): the ones MUSIC replaces
+MSU_FILL = (48, 36, 32)         # the box's colours: its inside, its edge's outer line, its inner (gold) line
+MSU_EDGE_DARK = (40, 24, 16)
+MSU_EDGE_GOLD = (214, 182, 96)
+MSU = 0x10DB00                  # spare RAM (to 0x10DBFF - seen untouched from the title to Marathon's play):
+MSU_STATE = MSU                 # (byte) 0 none yet, 1 the wall's coming, 2 the wall's up (the black let go next),
+                                # 3 the dissolve in, 4 the box, 5 B: the dissolve out, 6 started, 7 given up
+MSU_FRAME = MSU + 1             # (byte) a dissolve's frame
+MSU_CURSOR = MSU + 2            # (byte) 0 READY?, 1 LEVEL, 2 MUSIC
+MSU_LEVEL = MSU + 3             # (byte) the level picked
+MSU_TITLE = MSU + 4             # (byte) the title's dissolve: its frame (1 on; 0xFF: done, the game starting)
+MSU_PALS_BACK = MSU + 5         # (byte) 1: palettes 4 and 5 put back after the box
+MSU_START = MSU + 6             # (word) the level the game started on (the next level after 10 lines more...)
+MSU_SAVED = MSU + 8             # (word) text-layer cells kept (under the black)
+MSU_HELD = MSU + 10             # (word) frames the black's been held
+MSU_STOPPED = MSU + 12          # (byte) 1: the title's song stopped (at the start's song pick)
+MSU_MUSIC = MSU + 13            # (byte) MUSIC's pick (MSU_MUSIC_CHOICES: 0 MIX)
+MSU_PALS = MSU + 0x10           # (64 bytes) palettes 4 and 5 as they were
+MSU_LIST = MSU + 0x50           # (44 x (place, tile)) the text layer's cells that show something, under the black
+MSU_LIST_MAX = 44
+MSU_PEND_N = MSU + 0xA8         # (byte) colours found in the hidden bank, waiting for the next vblank to go to bank 0
+MSU_CLEAN = MSU + 0xA9          # (byte) 1: the last look through the hidden bank found nothing
+MSU_PEND = MSU + 0xAA           # (14 x (place word, colour long)) those colours (ends at 0x10DBFE)
+MSU_PEND_MAX = 14
+MSU_BACK = 0x1000FC             # the backup block's free end (kept through the game's restart): 0xB5 = B was pressed,
+MSU_LAST_LEVEL = 0x1000FD       # the title's menu opens on MARATHON; and the level last picked
+MSU_LAST_MUSIC = 0x1000FE       # MUSIC last picked, + 1 (0: never - MIX); seen untouched by the game
+
+
+def marathon_set_up_screen(rom):
+    """Marathon's set-up screen (see the knobs above). How:
+      * The title: MARATHON's A (or Start) starts a dissolve instead - the text layer covered a random cell at a time
+        with tile 0 (solid; the title's fix palette 0 colour 1: black) - then the menu's own start runs (as if A were
+        pressed again), the cover kept up while the title's still called.
+      * The set-up, out of sight: the start's black (the second colour bank, level_start_no_how_to_play) is held -
+        the how-to-play fade's release counters kept at 0 - and each vblank any colour the game wrote into it (the
+        CPU writes the bank on show) is moved to bank 0 and cleared, so it stays black. The bricks' rise (sub-modes
+        9 - 10: 32 frames) is skipped: the wall's three columns set where they end (sub 9 then straight to 11).
+      * The wall (sub-mode 11, before its timer runs): the text layer read - cells that show something kept in a
+        list - and covered; next vblank bank 0 is shown (black under the cover), palettes 4 and 5 (free then) saved
+        and the box's written; then the dissolve in (cells uncovered in random order: the box's, or as they were).
+      * The box: Up / Down move between READY? and LEVEL (gold = picked), Left / Right change the level (the HUD's
+        LEVEL shows it). A: the box's cells put back, the level set (and kept for next time), the wallpaper of that
+        level's stage, the crumble's sound (the bricks' rise asked for it), on with sub-mode 11. B: a dissolve out,
+        then back to the BIOS the way a game's end goes (0x17DA) with MSU_BACK set - on the MVS (not free play) the
+        start's credit given back first (the credits, BCD, in the backup RAM): the title's start opens the menu on
+        MARATHON (patch 040's PENDING, 3 here).
+      * The levels: the level-up's "lines / 10 + 1" is "+ the start level"."""
+    import random
+    from png_tiles import read_indices, neo_to_rgb, rgb_to_neo
+    m = load_patch("040_title_menu.py")
+    hud = load_patch("170_hud.py")
+    p100 = load_patch("100_one_player_plus.py")
+    F, BW, BH, C0, R0 = MSU_DISSOLVE_FRAMES, 16, 9, MSU_BOX_LEFT, MSU_BOX_TOP
+    P_W, P_G = 4, 5                       # the box's fix palettes (white text, gold text)
+    PLUS, P1_AREA, LEVEL_NOW, STAGE, WALL = 0x10C036, 0x100600, MARATHON_LEVEL_NOW, 0x100907, 0x002
+    GAME_END_RETURN = 0x17DA              # a game's end: jmp to SYSTEM_RETURN (0xC00444), by way of any hook there
+    is_marathon = f"""
+    cmp.w #0x{MARATHON_ON:X},0x{MARATHON:X}
+    bne.s 0f
+    tst.b 0x{PLUS:X}
+    beq.s 0f
+    cmpa.l #0x{P1_AREA:X},%a6
+0:"""                                     # Z set: Marathon's P1
+
+    # the tiles: the font's letters (and a ?, the font has none) and the title's arrows, their see-through pixels
+    # the box's inside; its edges
+    glyphs = {ch: hud.fix_tile(rom, m.SMALL[ch] & 0xFFF) for ch in "READYLVMUSICXB0123456789"}
+    key = {".": 0, "1": 1, "A": 10, "C": 12, "D": 13, "E": 14}
+    glyphs["?"] = [[key[c] for c in r] for r in [".EEEEE..", "EE111EE.", ".1..EEE1", "...DDD11",
+                                                  "..CC111.", "...11...", "..AA1...", "...11..."]]
+    colours = [neo_to_rgb(w) for w in TITLE_MENU_COLOURS]
+    colours[1] = (255, 0, 254)
+    px = read_indices(TITLE_MENU_ARROWS, colours)
+    arrows = [[row[8 * k:8 * k + 8] for row in px] for k in range(4)]
+    if not any(map(any, arrows[3])) and not any(map(any, arrows[2])):
+        arrows[3] = hud.fix_tile(rom, m.ARROW & 0xFFF)
+    used = {v for t in list(glyphs.values()) + arrows for r in t for v in r}
+    free = [i for i in range(2, 15) if i not in used]
+    assert len(free) >= 3, "the box's colours: no free colour numbers (%s used)" % sorted(used)
+    FILL, DARK, GOLD = free[:3]
+    def boxed(t):
+        return [[v or FILL for v in r] for r in t]
+    def edge(top, bottom, left, right):
+        out = []
+        for y in range(8):
+            row = []
+            for x in range(8):
+                d = (top and y == 0) or (bottom and y == 7) or (left and x == 0) or (right and x == 7)
+                g = (top and y == 1) or (bottom and y == 6) or (left and x == 1) or (right and x == 6)
+                row.append(DARK if d else GOLD if g else FILL)
+            out.append(row)
+        return out
+    T = {}
+    for name, t in [("fill", edge(0, 0, 0, 0)), ("t", edge(1, 0, 0, 0)), ("b", edge(0, 1, 0, 0)),
+                    ("l", edge(0, 0, 1, 0)), ("r", edge(0, 0, 0, 1)), ("tl", edge(1, 0, 1, 0)),
+                    ("tr", edge(1, 0, 0, 1)), ("bl", edge(0, 1, 1, 0)), ("br", edge(0, 1, 0, 1))]:
+        T[name] = rom.add_fix_tile(t, why="Marathon's set-up box: " + name)
+    for ch, t in glyphs.items():
+        T[ch] = rom.add_fix_tile(boxed(t), why="Marathon's set-up box: " + ch)
+    for k in range(4):
+        T["arrow%d" % k] = rom.add_fix_tile(boxed(arrows[k]), why="Marathon's set-up box: the arrows")
+    # the box: each cell's tile, its kind in bits 12-15 (0 the box's colours, 1 READY?'s line, 2 LEVEL's line, 3 the
+    # level's tens, 4 its units, 5 MUSIC's line, 6-8 its pick's 3 letters)
+    inner = BW - 2
+    def line(cells):
+        assert len(cells) == inner, cells
+        return [(T["l"], 0)] + cells + [(T["r"], 0)]
+    fill = (T["fill"], 0)
+    ready = [(T[c], 1) for c in "READY?"]
+    pad = (inner - 6) // 2
+    level = ([fill] + [(T[c], 2) for c in "LEVEL"] + [fill]
+             + [(T["arrow0"], 2), (T["arrow1"], 2), (T["fill"], 2), (T["fill"], 3), (T["0"], 4),
+                (T["arrow2"], 2), (T["arrow3"], 2)])
+    music = ([fill] + [(T[c], 5) for c in "MUSIC"] + [fill]
+             + [(T["arrow0"], 5), (T["arrow1"], 5), (T["fill"], 6), (T["fill"], 7), (T["fill"], 8),
+                (T["arrow2"], 5), (T["arrow3"], 5)])
+    assert len(level) == len(music) == inner
+    rows = ([[(T["tl"], 0)] + [(T["t"], 0)] * inner + [(T["tr"], 0)]]
+            + [line([fill] * inner)]
+            + [line([fill] * pad + ready + [fill] * (inner - pad - 6))]
+            + [line([fill] * inner)]
+            + [line(level)]
+            + [line([fill] * inner)]
+            + [line(music)]
+            + [line([fill] * inner)]
+            + [[(T["bl"], 0)] + [(T["b"], 0)] * inner + [(T["br"], 0)]])
+    assert len(rows) == BH
+    tmpl = [(t | kind << 12) for c in range(BW) for t, kind in (rows[r][c] for r in range(BH))]   # column by column
+    digits = [T[str(d)] for d in range(10)]
+    assert all(len(n) <= 3 and set(n) <= set(T) for n, _ in MSU_MUSIC_CHOICES)
+    names = [T[c] if c != " " else T["fill"] for n, _ in MSU_MUSIC_CHOICES for c in n.rjust(3)]
+    assert all(t < 0x1000 for t in T.values())
+    # the colours: the title text's (fix palette 0 there), the box's in its free numbers; gold: the same light
+    def gold(w):
+        r, g, b = neo_to_rgb(w)
+        l = (r + g + b) / 3 / 255
+        return w if (r, g, b) == (0, 0, 0) else rgb_to_neo((255, int(140 + 115 * l ** 2), int(255 * l ** 6)))
+    white = list(TITLE_MENU_COLOURS)
+    for i, c in ((FILL, MSU_FILL), (DARK, MSU_EDGE_DARK), (GOLD, MSU_EDGE_GOLD)):
+        white[i] = rgb_to_neo(c)
+    golden = [w if i in (0, FILL, DARK, GOLD) else gold(w) for i, w in enumerate(white)]
+    # the dissolve's order: every cell of the screen (columns 0-39, rows 2-29), shuffled
+    cells = [0x7000 + col * 32 + row for col in range(40) for row in range(2, 30)]
+    random.Random(11).shuffle(cells)
+    N = len(cells)
+    # patch 130's walls (as marathon_wallpapers finds them)
+    hits = [h for h in range(0x30600, len(rom.data) - 12, 2)
+            if rom.data[h:h + 4] == bytes.fromhex("E54841F9") and rom.data[h + 8:h + 12] == bytes.fromhex("20300000")]
+    assert len(hits) == 1, "patch 130's wall table"
+    walls = rom.u32(hits[0] + 4)
+    # where it hooks
+    assert rom.u16(m.TITLE_WAIT) == 0x4EF9
+    menu = rom.u32(m.TITLE_WAIT + 2)              # title_menu_one_line's code
+    tail = [h for h in range(0x30600, len(rom.data) - 12, 2) if rom.data[h:h + 6] == bytes.fromhex("4CDF0F0F4EF9")]
+    assert len(tail) == 1, "patch 590's vblank code's last jump: %d found" % len(tail)
+    vb_next = rom.u32(tail[0] + 6)
+    SUBS = 0x19F6
+    assert rom.u32(SUBS + 9 * 4) == 0x1ECE and rom.u32(SUBS + 11 * 4) == 0x1F4C
+    up_old = bytes.fromhex("80FC%04X" % MARATHON_ROWS_A_LEVEL) + bytes.fromhex("5240B079") + LEVEL_NOW.to_bytes(4, "big")
+    up_at = rom.data.find(up_old, 0x30600)
+    assert up_at > 0 and rom.data.find(up_old, up_at + 2) < 0, "Marathon's level-up"
+    TITLE_START = 0x7068
+    assert rom.u16(TITLE_START) == 0x4EB9
+    title_prev = rom.u32(TITLE_START + 2)
+
+    def vw(a, v):                         # a VRAM write (place a, value v), the vblank kept off meanwhile
+        return f"""    move.w %sr,-(%sp)
+    ori.w #0x0700,%sr
+    move.w {a},(%a4)
+    move.w {v},2(%a4)
+    move.w (%sp)+,%sr
+"""
+    sound = lambda n: f"""    movem.l %d0-%d2/%a0-%a1,-(%sp)
+    move.b #0x{n:X},0x{m.SOUND_COMMAND:X}
+    jsr 0x{m.QUEUE_SOUND:X}
+    movem.l (%sp)+,%d0-%d2/%a0-%a1
+"""
+    box_first = 0x7000 + C0 * 32 + R0
+    code = rom.place_code(f"""
+    bra.w title_wait                   | +0
+    bra.w vblank                       | +4
+    bra.w sub9                         | +8
+    bra.w sub11                        | +12
+    bra.w level_up                     | +16
+    bra.w title_start                  | +20
+
+| the title's wait: MARATHON's A starts the dissolve; the dissolve; back from B: the menu on MARATHON
+title_wait:
+    tst.b 0x{MSU_TITLE:X}
+    bne.w 20f
+    move.b 0x{m.PENDING:X},%d0
+    cmp.b #3,%d0
+    bne.s 1f
+    clr.b 0x{m.PENDING:X}              | back from Marathon's B: the menu open on MARATHON
+    move.b #2,0x{m.CURSOR:X}
+    move.b #1,0x{m.MENU:X}
+    clr.w 0x{m.IDLE:X}
+    clr.b 0x{PLUS:X}
+    jmp 0x{menu:X}
+1:  tst.b %d0
+    bne.s 8f
+    cmp.b #1,0x{m.MENU:X}
+    bne.s 8f
+    cmp.b #2,0x{m.CURSOR:X}
+    bne.s 8f
+    move.b 0x{m.P1_NEW:X},%d0
+    or.b 0x{m.P2_NEW:X},%d0
+    tst.b 0x{m.SELECT:X}
+    beq.s 2f
+    bset #4,%d0
+2:  btst #4,%d0
+    beq.s 8f
+    clr.b 0x{m.SELECT:X}               | MARATHON picked: the dissolve first
+    move.b #1,0x{MSU_TITLE:X}
+    move.w #60,232(%a6)
+    rts
+8:  jmp 0x{menu:X}
+20: move.w #60,232(%a6)                | (the title kept going)
+    movem.l %d0-%d4/%a0-%a1/%a4,-(%sp)
+    move.b 0x{MSU_TITLE:X},%d0
+    cmp.b #0xFF,%d0
+    bne.s 21f
+    move.w #{N},%d0                    | the game starting: the cover kept up
+    bsr.w cover
+    bra.s 29f
+21: and.w #0xFF,%d0
+    mulu #{N},%d0
+    divu #{F},%d0
+    bsr.w cover
+    addq.b #1,0x{MSU_TITLE:X}
+    cmp.b #{F + 1},0x{MSU_TITLE:X}
+    bne.s 29f
+    move.b #0xFF,0x{MSU_TITLE:X}       | black: the menu's own start (as A on MARATHON)
+    clr.b 0x{MSU_STATE:X}
+    clr.b 0x{MSU_STOPPED:X}
+    clr.w 0x{MSU_HELD:X}
+    clr.w 0x{MSU_PEND_N:X}             | (and MSU_CLEAN)
+    move.b #1,0x{m.SELECT:X}
+    move.b #2,0x{m.CURSOR:X}
+    movem.l (%sp)+,%d0-%d4/%a0-%a1/%a4
+    jsr 0x{menu:X}
+    movem.l %d0-%d4/%a0-%a1/%a4,-(%sp)
+    move.w #{N},%d0                    | (its menu clear wrote over the cover)
+    bsr.w cover
+29: movem.l (%sp)+,%d0-%d4/%a0-%a1/%a4
+    rts
+
+| cover: the first d0 cells of the order covered (tile 0: solid, colour 1 - black)
+cover:
+    lea 0x3C0000,%a4
+    lea order(%pc),%a0
+    moveq #0,%d1
+    subq.w #1,%d0
+    bmi.s 9f
+1:  move.w (%a0)+,%d2
+{vw("%d2", "%d1")}    dbf %d0,1b
+9:  rts
+
+| the title's start: the set-up's state cleared; back from B: the menu to open on MARATHON
+title_start:
+    clr.b 0x{MSU_STATE:X}
+    clr.b 0x{MSU_TITLE:X}
+    cmp.b #0xB5,0x{MSU_BACK:X}
+    bne.s 1f
+    clr.b 0x{MSU_BACK:X}
+    move.b #3,0x{m.PENDING:X}
+1:  jmp 0x{title_prev:X}
+
+| the vblank (before the how-to-play fade's): the black held while the wall comes; then let go
+vblank:
+    cmp.w #0x{MARATHON_ON:X},0x{MARATHON:X}
+    bne.w 99f
+    movem.l %d0-%d3/%a0-%a2,-(%sp)
+    move.b 0x{MSU_STATE:X},%d0
+    cmp.b #2,%d0
+    beq.s 20f
+    cmp.b #6,%d0
+    beq.w 30f
+    cmp.b #1,%d0
+    bhi.w 90f
+    cmp.b #2,0x{HTP_STATE:X}
+    bne.w 90f
+    addq.w #1,0x{MSU_HELD:X}           | the black held (15 seconds at most: then let it go its own way)
+    cmp.w #900,0x{MSU_HELD:X}
+    blo.s 1f
+    move.b #7,0x{MSU_STATE:X}
+    bra.w 90f
+1:  clr.b 0x{HTP_HOLD:X}
+    clr.b 0x{HTP_COUNT:X}
+    bsr.w scrub
+    bra.w 90f
+20: tst.b 0x{MSU_PEND_N:X}             | the wall's up (covered): once the hidden bank is clean,
+    bne.s 21f                          | at a vblank's start - bank 0, the box's colours
+    tst.b 0x{MSU_CLEAN:X}
+    bne.s 22f
+21: bsr.w scrub
+    bra.s 90f
+22: move.b %d0,0x3A001F
+    lea 0x{0x400000 + 32 * P_W:X},%a0
+    lea 0x{MSU_PALS:X},%a1
+    lea box_colours(%pc),%a2
+    moveq #15,%d1
+2:  move.l (%a0),(%a1)+
+    move.l (%a2)+,(%a0)+
+    dbf %d1,2b
+    clr.b 0x{HTP_STATE:X}
+    clr.b 0x{HTP_CLEARED:X}
+    clr.b 0x{MSU_FRAME:X}
+    move.b #3,0x{MSU_STATE:X}
+    bra.s 90f
+30: tst.b 0x{MSU_PALS_BACK:X}          | started: palettes 4 and 5 put back
+    bne.s 90f
+    move.b #1,0x{MSU_PALS_BACK:X}
+    lea 0x{0x400000 + 32 * P_W:X},%a0
+    lea 0x{MSU_PALS:X},%a1
+    moveq #15,%d1
+3:  move.l (%a1)+,(%a0)+
+    dbf %d1,3b
+90: movem.l (%sp)+,%d0-%d3/%a0-%a2
+99: jmp 0x{vb_next:X}
+| scrub: the second bank is on show (all black). First, at the vblank's start, the colours found last time go
+| to bank 0 (bank 0 shown only for a moment, off screen); then a look through the second bank, which runs on into
+| the picture: each colour found is cleared there and kept for the next vblank - so bank 0 is never on show
+| while the picture is drawn (it was: one line of the title showed through the black)
+scrub:
+    moveq #0,%d1
+    move.b 0x{MSU_PEND_N:X},%d1
+    beq.s 5f
+    lea 0x{MSU_PEND:X},%a1
+    lea 0x400000,%a0
+    subq.w #1,%d1
+    move.b %d0,0x3A001F
+4:  move.w (%a1)+,%d2
+    move.l (%a1)+,0(%a0,%d2.w)
+    dbf %d1,4b
+    move.b %d0,0x3A000F
+    clr.b 0x{MSU_PEND_N:X}
+5:  lea 0x400000,%a0
+    lea 0x{MSU_PEND:X},%a1
+    moveq #0,%d2
+    move.w #2047,%d1
+1:  move.l (%a0)+,%d0
+    bne.s 3f
+2:  dbf %d1,1b
+    bra.s 6f
+3:  clr.l -4(%a0)
+    move.w %a0,%d3
+    subq.w #4,%d3
+    move.w %d3,(%a1)+
+    move.l %d0,(%a1)+
+    addq.b #1,%d2
+    cmp.b #{MSU_PEND_MAX},%d2
+    blo.s 2b
+6:  move.b %d2,0x{MSU_PEND_N:X}
+    seq 0x{MSU_CLEAN:X}
+    rts
+
+| sub-mode 9 (the bricks' rise set up): in Marathon the wall straight up - as sub-mode 10's 32 frames leave it
+sub9:
+    jsr 0x1ECE
+{is_marathon}
+    bne.s 9f
+    move.w #1,0x{MSU_START:X}
+    tst.b 0x{MSU_STATE:X}
+    bne.s 9f
+    sub.w #256,92(%a6)
+    sub.w #256,94(%a6)
+    sub.w #256,96(%a6)
+    add.w #32,80(%a6)
+    add.w #32,82(%a6)
+    add.w #32,84(%a6)
+    move.b #11,108(%a6)
+    move.w #87,72(%a6)
+    move.b #1,0x{MSU_STATE:X}
+9:  rts
+
+| sub-mode 11 (the crumble, READY): in Marathon first the set-up
+sub11:
+{is_marathon}
+    bne.w 0f
+    move.b 0x{MSU_STATE:X},%d0
+    beq.w 0f
+    cmp.b #6,%d0
+    bhs.w 0f
+    movem.l %d0-%d7/%a0-%a5,-(%sp)
+    move.w #87,72(%a6)                 | (the crumble's timer held till the box goes)
+    lea 0x3C0000,%a4
+    cmp.b #1,%d0
+    beq.s st1
+    cmp.b #3,%d0
+    beq.w st3
+    cmp.b #4,%d0
+    beq.w st4
+    cmp.b #5,%d0
+    beq.w st5
+90: movem.l (%sp)+,%d0-%d7/%a0-%a5
+    rts
+0:  jmp 0x1F4C
+
+st1:                                   | the wall's up: the level, the text layer kept and covered
+    moveq #0,%d0
+    move.b 0x{MSU_LAST_LEVEL:X},%d0
+    beq.s 1f
+    cmp.b #{MSU_LEVELS},%d0
+    bls.s 2f
+1:  moveq #1,%d0
+2:  move.b %d0,0x{MSU_LEVEL:X}
+    move.w %d0,0x{LEVEL_NOW:X}
+    move.b 0x{MSU_LAST_MUSIC:X},%d0    | MUSIC: as last picked (+ 1; 0 never: MIX)
+    beq.s 1f
+    subq.b #1,%d0
+    cmp.b #{len(MSU_MUSIC_CHOICES)},%d0
+    blo.s 2f
+1:  moveq #0,%d0
+2:  move.b %d0,0x{MSU_MUSIC:X}
+    clr.b 0x{MSU_CURSOR:X}
+    clr.b 0x{MSU_PALS_BACK:X}
+    clr.w 0x{MSU_SAVED:X}
+    lea order(%pc),%a0
+    lea 0x{MSU_LIST:X},%a1
+    move.w #{N - 1},%d7
+3:  move.w (%a0)+,%d2
+    cmp.w #0x7020,%d2                  | (column 0: the game's black edge - left as it is)
+    blo.s 6f
+    move.w %sr,-(%sp)
+    ori.w #0x0700,%sr
+    move.w %d2,(%a4)
+    nop
+    nop
+    move.w 2(%a4),%d1
+    move.w (%sp)+,%sr
+    move.w %d1,%d3
+    and.w #0x0FFF,%d3
+    cmp.w #0x0FF,%d3
+    beq.s 5f
+    cmp.w #0x407,%d3
+    beq.s 5f
+    cmp.w #{MSU_LIST_MAX},0x{MSU_SAVED:X}
+    bhs.s 5f
+    move.w %d2,(%a1)+
+    move.w %d1,(%a1)+
+    addq.w #1,0x{MSU_SAVED:X}
+5:  moveq #0,%d1
+{vw("%d2", "%d1")}6:  dbf %d7,3b
+    move.b #2,0x{MSU_STATE:X}
+    bra.w 90b
+
+st3:                                   | the dissolve in
+    moveq #0,%d5
+    move.b 0x{MSU_FRAME:X},%d5
+    move.w %d5,%d6
+    addq.w #1,%d6
+    mulu #{N},%d5
+    divu #{F},%d5                      | d5: cells shown before; d6: after this frame
+    mulu #{N},%d6
+    divu #{F},%d6
+    lea order(%pc),%a0
+    move.w %d5,%d0
+    add.w %d0,%d0
+    add.w %d0,%a0
+    move.w #{N - 1},%d7
+    sub.w %d5,%d7
+1:  move.w (%a0)+,%d2
+    cmp.w #0x7020,%d2
+    blo.s 3f
+    moveq #0,%d1                       | (still covered: again - the game's text could have been written there)
+    cmp.w %d6,%d5
+    bhs.s 2f
+    bsr.w reveal
+2:
+{vw("%d2", "%d1")}3:  addq.w #1,%d5
+    dbf %d7,1b
+    addq.b #1,0x{MSU_FRAME:X}
+    cmp.b #{F},0x{MSU_FRAME:X}
+    blo.w 90b
+    move.b #4,0x{MSU_STATE:X}
+    bra.w 90b
+
+st4:                                   | the box: Up / Down, Left / Right (on LEVEL, MUSIC), A, B
+    move.b 0x{m.P1_NEW:X},%d1
+    btst #0,%d1
+    beq.w 1f
+    subq.b #1,0x{MSU_CURSOR:X}         | Up (round)
+    bpl.w 6f
+    move.b #2,0x{MSU_CURSOR:X}
+    bra.w 6f
+1:  btst #1,%d1
+    beq.w 2f
+    addq.b #1,0x{MSU_CURSOR:X}         | Down (round)
+    cmp.b #3,0x{MSU_CURSOR:X}
+    blo.w 6f
+    clr.b 0x{MSU_CURSOR:X}
+    bra.w 6f
+2:  tst.b 0x{MSU_CURSOR:X}
+    beq.s 4f
+    cmp.b #2,0x{MSU_CURSOR:X}
+    beq.w mus
+    btst #2,%d1
+    beq.s 3f
+    subq.b #1,0x{MSU_LEVEL:X}
+    bne.s 5f
+    move.b #{MSU_LEVELS},0x{MSU_LEVEL:X}
+    bra.s 5f
+3:  btst #3,%d1
+    beq.s 4f
+    addq.b #1,0x{MSU_LEVEL:X}
+    cmp.b #{MSU_LEVELS},0x{MSU_LEVEL:X}
+    bls.s 5f
+    move.b #1,0x{MSU_LEVEL:X}
+5:  moveq #0,%d0
+    move.b 0x{MSU_LEVEL:X},%d0
+    move.w %d0,0x{LEVEL_NOW:X}
+6:
+{sound(m.SOUND_MOVE)}    bsr.w redraw
+    bra.w 90b
+4:
+ab: btst #4,%d1
+    bne.s go
+    btst #5,%d1
+    beq.w 90b
+    move.b #5,0x{MSU_STATE:X}          | B: the dissolve out
+    clr.b 0x{MSU_FRAME:X}
+    bra.w 90b
+go: move.w #0x{box_first:X},%d5        | A: the box's cells as they were
+    moveq #{BW - 1},%d6
+1:  move.w %d5,%d2
+    moveq #{BH - 1},%d7
+2:  bsr.w unbox
+{vw("%d2", "%d1")}    addq.w #1,%d2
+    dbf %d7,2b
+    add.w #32,%d5
+    dbf %d6,1b
+    moveq #0,%d0
+    move.b 0x{MSU_LEVEL:X},%d0
+    move.w %d0,0x{LEVEL_NOW:X}
+    move.w %d0,0x{MSU_START:X}
+    move.b %d0,0x{MSU_LAST_LEVEL:X}
+    move.b 0x{MSU_MUSIC:X},%d1         | (MUSIC kept for next time too)
+    addq.b #1,%d1
+    move.b %d1,0x{MSU_LAST_MUSIC:X}
+    subq.w #1,%d0                      | the level's stage's wallpaper (as its transition leaves it)
+    divu #6,%d0
+    swap %d0
+    cmp.b 0x{STAGE:X},%d0
+    beq.s 4f
+    move.b %d0,0x{STAGE:X}
+    lsl.w #2,%d0
+    lea 0x{walls:X},%a0
+    movea.l (%a0,%d0.w),%a1
+    move.w #{WALL * 64},%d1
+    moveq #7,%d4
+1:  moveq #13,%d5
+2:  move.w (%a1)+,%d3
+{vw("%d1", "%d3")}    addq.w #1,%d1
+    move.w (%a1)+,%d3
+{vw("%d1", "%d3")}    addq.w #1,%d1
+    dbf %d5,2b
+    add.w #64-28,%d1
+    dbf %d4,1b
+4:  tst.b 776(%a6)                     | the crumble's sound (asked for at the bricks' rise's end)
+    bne.s 5f
+{sound(0xDF)}5:  move.b #6,0x{MSU_STATE:X}
+    bra.w 90b
+
+mus:                                   | MUSIC: Left / Right (round)
+    btst #2,%d1
+    beq.s 1f
+    subq.b #1,0x{MSU_MUSIC:X}
+    bpl.s 3f
+    move.b #{len(MSU_MUSIC_CHOICES) - 1},0x{MSU_MUSIC:X}
+    bra.s 3f
+1:  btst #3,%d1
+    beq.w ab
+    addq.b #1,0x{MSU_MUSIC:X}
+    cmp.b #{len(MSU_MUSIC_CHOICES)},0x{MSU_MUSIC:X}
+    blo.s 3f
+    clr.b 0x{MSU_MUSIC:X}
+3:
+{sound(m.SOUND_MOVE)}    bsr.w redraw
+    bra.w 90b
+
+st5:                                   | B: the dissolve out, then back to the title (on MARATHON)
+    addq.b #1,0x{MSU_FRAME:X}
+    moveq #0,%d0
+    move.b 0x{MSU_FRAME:X},%d0
+    mulu #{N},%d0
+    divu #{F},%d0
+    bsr.w cover
+    cmp.b #{F},0x{MSU_FRAME:X}
+    blo.w 90b
+    move.b #0xB5,0x{MSU_BACK:X}
+    tst.b 0x{SYSTEM_MODE:X}            | the MVS (not on free play): the start's credit given back
+    beq.s 1f
+    btst #6,0x{HW_DIPS:X}
+    beq.s 1f
+    move.b %d0,0x3A001D                | (the backup RAM unlocked)
+    move.b 0x{CREDITS:X},%d0
+    moveq #1,%d1
+    move #0,%ccr
+    abcd %d1,%d0
+    bcs.s 2f                           | (99 already)
+    move.b %d0,0x{CREDITS:X}
+2:  move.b %d0,0x3A000D
+1:  jmp 0x{GAME_END_RETURN:X}              | back to the BIOS as a game's end does (so no notice first)
+
+| reveal: cell d2's tile into d1 - the box's, or as it was (d3, d4, a1 used)
+reveal:
+    bsr.w boxcell
+    bcc.s 9f
+unbox:
+    lea 0x{MSU_LIST:X},%a1
+    move.w 0x{MSU_SAVED:X},%d3
+    subq.w #1,%d3
+    bmi.s 7f
+1:  cmp.w (%a1)+,%d2
+    beq.s 6f
+    addq.l #2,%a1
+    dbf %d3,1b
+7:  move.w #0x00FF,%d1
+9:  rts
+6:  move.w (%a1),%d1
+    rts
+| boxcell: d2's tile in the box into d1 (C clear) - C set: not in the box
+boxcell:
+    move.w %d2,%d3
+    sub.w #0x7000,%d3
+    move.w %d3,%d4
+    lsr.w #5,%d3
+    and.w #31,%d4
+    sub.w #{C0},%d3
+    cmp.w #{BW},%d3
+    bhs.w 8f
+    sub.w #{R0},%d4
+    cmp.w #{BH},%d4
+    bhs.w 8f
+    mulu #{BH},%d3
+    add.w %d4,%d3
+    add.w %d3,%d3
+    lea box(%pc),%a1
+    move.w (%a1,%d3.w),%d1
+    move.w %d1,%d3
+    and.w #0x0FFF,%d1
+    lsr.w #8,%d3
+    lsr.w #4,%d3                       | d3: its kind
+    cmp.w #3,%d3
+    blo.s 3f
+    cmp.w #5,%d3
+    blo.s 7f
+    beq.s 6f
+    moveq #0,%d4                       | MUSIC's pick's letters
+    move.b 0x{MSU_MUSIC:X},%d4
+    mulu #3,%d4
+    add.w %d3,%d4
+    subq.w #6,%d4
+    add.w %d4,%d4
+    lea names(%pc),%a1
+    move.w (%a1,%d4.w),%d1
+6:  moveq #3,%d3
+    bra.s 3f
+7:  moveq #0,%d4                       | the level's digits
+    move.b 0x{MSU_LEVEL:X},%d4
+    divu #10,%d4
+    cmp.w #3,%d3
+    bne.s 1f
+    tst.w %d4
+    beq.s 2f
+    bra.s 4f
+1:  swap %d4
+4:  add.w %d4,%d4
+    lea digits(%pc),%a1
+    move.w (%a1,%d4.w),%d1
+2:  moveq #2,%d3
+3:  tst.w %d3                          | the colours: gold on the picked line
+    beq.s 5f
+    subq.w #1,%d3
+    cmp.b 0x{MSU_CURSOR:X},%d3
+    bne.s 5f
+    or.w #0x{P_G << 12:X},%d1
+    and.b #0xFE,%ccr
+    rts
+5:  or.w #0x{P_W << 12:X},%d1
+    and.b #0xFE,%ccr
+    rts
+8:  or.b #1,%ccr
+    rts
+| redraw: the box again
+redraw:
+    move.w #0x{box_first:X},%d5
+    moveq #{BW - 1},%d6
+1:  move.w %d5,%d2
+    moveq #{BH - 1},%d7
+2:  bsr.w boxcell
+{vw("%d2", "%d1")}    addq.w #1,%d2
+    dbf %d7,2b
+    add.w #32,%d5
+    dbf %d6,1b
+    rts
+
+| the level-up: lines / 10 + the level started on
+level_up:
+    add.w 0x{MSU_START:X},%d0
+    cmp.w 0x{LEVEL_NOW:X},%d0
+    rts
+
+    .even
+box_colours:
+    .word {", ".join("0x%04X" % w for w in white)}
+    .word {", ".join("0x%04X" % w for w in golden)}
+digits:
+    .word {", ".join("0x%03X" % t for t in digits)}
+names:
+    .word {", ".join("0x%03X" % t for t in names)}
+box:
+""" + "".join("    .word %s\n" % ", ".join("0x%04X" % w for w in tmpl[i:i + BH]) for i in range(0, len(tmpl), BH))
+      + "order:\n" + "".join("    .word %s\n" % ", ".join("0x%04X" % a for a in cells[i:i + 16])
+                             for i in range(0, N, 16)),
+        why="Marathon's set-up screen: the dissolves, the black held, the box (READY? / LEVEL / MUSIC)")
+    rom.write(m.TITLE_WAIT + 2, (code + 0).to_bytes(4, "big"), expect=menu.to_bytes(4, "big"),
+              why="the title's wait: MARATHON's dissolve first")
+    rom.write(tail[0] + 6, (code + 4).to_bytes(4, "big"), expect=vb_next.to_bytes(4, "big"),
+              why="patch 590's vblank code: Marathon's black held")
+    rom.write(SUBS + 9 * 4, (code + 8).to_bytes(4, "big"), expect=(0x1ECE).to_bytes(4, "big"),
+              why="sub-mode 9: Marathon's wall straight up")
+    rom.write(SUBS + 11 * 4, (code + 12).to_bytes(4, "big"), expect=(0x1F4C).to_bytes(4, "big"),
+              why="sub-mode 11: Marathon's set-up box first")
+    rom.write(up_at + 4, jsr(code + 16) + bytes.fromhex("4E71"), expect=up_old[4:],
+              why="Marathon's level-up: from the level started on")
+    rom.write(TITLE_START, jsr(code + 20), expect=jsr(title_prev), why="the title's start: Marathon's set-up cleared")
+    # the song: at the start the game picks the character select's (P1's +0x84 = 1, sub-mode 4) - Marathon's sub-mode 5
+    # clears it two frames on, so its first note was heard (the user). In Marathon that pick is song 0 at once (the
+    # stop the clear sent, sent once: the title's song ends there)
+    SONG_AT = 0x17E0
+    old = bytes.fromhex("10390010") + (0x0684).to_bytes(2, "big")
+    song = rom.place_code(f"""
+    move.b 0x100684,%d0
+    cmp.w #0x{MARATHON_ON:X},0x{MARATHON:X}
+    bne.s 9f
+    tst.b 0x{MARATHON_FLAG:X}
+    beq.s 9f
+    cmp.b #1,%d0
+    beq.s 5f
+    cmp.b #6,0x{MSU_STATE:X}           | MUSIC (once started): a stage's song - the pick's, or MIX's for the level
+    bne.s 9f
+    cmp.b #0x{MSU_STAGE_SONGS[0]:X},%d0
+    blo.s 9f
+    cmp.b #0x{MSU_STAGE_SONGS[1]:X},%d0
+    bhi.s 9f
+    moveq #0,%d1                       | (d1: free - the caller loads it next)
+    move.b 0x{MSU_MUSIC:X},%d1
+    beq.s 3f
+    move.b picks-1(%pc,%d1.w),%d0
+    rts
+3:  move.w 0x{LEVEL_NOW:X},%d1
+    subq.w #1,%d1
+    and.l #0xFFFF,%d1
+    divu #{len(MSU_MIX)},%d1
+    swap %d1
+    move.b mix(%pc,%d1.w),%d0
+    rts
+5:  moveq #0,%d0                       | (song 0: the stop the clear sent; once - as if the select's were on)
+    tst.b 0x{MSU_STOPPED:X}
+    bne.s 9f
+    move.b #1,0x{MSU_STOPPED:X}
+    move.b #1,0x10054D
+9:  rts
+picks:
+    .byte {", ".join("0x%02X" % n for _, n in MSU_MUSIC_CHOICES[1:])}
+mix:
+    .byte {", ".join("0x%02X" % n for n in MSU_MIX)}
+    .even
+""", why="Marathon: no character select song at the start; MUSIC's song")
+    rom.write(SONG_AT, jsr(song), expect=old, why="the song pick: none of the select's in Marathon")
+
+
+def marathon_game_over_no_piece(rom):
+    """Marathon's GAME OVER: the next piece showed at the top of the well (the user, recording marathon_over.inp).
+    The HUD's NEXT puts the next piece in its box only while the sub-mode (patch 290's copy) says play (8 - 15);
+    otherwise the piece is where the game itself keeps it - the top of the well. In 1P Plus CONTINUE (22 / 23) takes
+    it away first; Marathon goes from the name entry (19) straight on to GAME OVER (24), so after the name entry the
+    piece came back at the top. Now, in Marathon from 20 on, it's off the screen (as CONTINUE leaves it: NEXT empty).
+    """
+    # the HUD's NEXT x (tst.b PLUS ; beq ; cmp.b #8,SUB_FLOOR ; bcs ; cmp.b #15,SUB_FLOOR) - and its one call
+    head = (bytes.fromhex("4A39") + PLUS.to_bytes(4, "big") + bytes.fromhex("6764 0C390008") +
+            SUB_FLOOR.to_bytes(4, "big") + bytes.fromhex("655A 0C39000F") + SUB_FLOOR.to_bytes(4, "big"))
+    at = rom.data.find(head, 0x30600)
+    assert at > 0 and rom.data.find(head, at + 1) < 0, "the HUD's NEXT x"
+    call = jsr(at)
+    site = rom.data.find(call, 0x30600)
+    assert site > 0 and rom.data.find(call, site + 1) < 0, "the HUD's NEXT x: its call"
+    NEXT_PIECE = 0x10E080           # P1's next piece (the routine's other piece: P2's)
+    OFF_SCREEN = 416 << 7           # x 416: right of the screen
+    code = rom.place_code(f"""
+    cmp.w #0x{MARATHON_ON:X},0x{MARATHON:X}
+    bne.s 1f
+    tst.b 0x{PLUS:X}
+    beq.s 1f
+    cmpa.l #0x{NEXT_PIECE:X},%a5
+    bne.s 1f
+    cmp.b #20,0x10066C
+    blo.s 1f
+    cmp.b #24,0x10066C
+    bhi.s 1f
+    move.w #0x{OFF_SCREEN:X},2(%a4)
+    rts
+1:  jmp 0x{at:X}
+""", why="Marathon's GAME OVER: no next piece at the top of the well")
+    rom.write(site, jsr(code), expect=call, why="the HUD's NEXT x: Marathon's GAME OVER without it")

@@ -45,3 +45,4 @@ plus_hold_win  plus_floor_clear  1P Plus: a piece held (C), the floor won - the 
 plus_ending_new  plus_ending  1 PLAYER PLUS ending (patch 590): the Sun God's stars twinkling, the new order of scenes and credits, the new scene (the tower top rumbling in the clouds, the birds), the hills tower's shake, the night sky's twinkles, to the name entry
 title_birds  title  no input: the title's build-up - on the star's last sound (the logo's flash) a distant flock scatters from the tower and flies off left (patch 590)
 story_birds  story  no input: the story - a distant flock flies left to right across the sky, behind the story cards, gone before the tower shows (patch 590)
+marathon_over  title  MARATHON from the title (patch 590): the dissolve, the set-up box (READY? / LEVEL), A - the crumble, play to game over (no CONTINUE), the name entry, the MARATHON table
