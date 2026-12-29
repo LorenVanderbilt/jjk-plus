@@ -1,7 +1,7 @@
 NAME = "plus-select-world"
 DESCRIPTION = "1 PLAYER PLUS - the character select in the story's world: its sky, mountains and hills, a tall tower, a meadow"
 
-from patchlib import jsr, load_patch
+from patchlib import jsr, load_patch, load_tool
 
 # Patch 510's character select set in the world of the story intro, close to the
 # ground - from the back:
@@ -844,6 +844,7 @@ def apply(rom):
     marathon_start_straight_in(rom)
     marathon_set_up_screen(rom)
     marathon_game_over_no_piece(rom)
+    marathon_block_styles(rom)
 
 
 def held_piece_hidden_off_the_floor(rom):
@@ -5376,7 +5377,7 @@ blank: .word 7, 13{", 0x00FF, 0x0000" * (8 * 14)}
 # picks: a solid box (dark brown, gold edge), no SPEED (the level sets it), a dissolve both ways.
 MSU_DISSOLVE_FRAMES = 24        # how long each dissolve takes (60 = a second)
 MSU_LEVELS = 15                 # LEVEL goes 1 - this (and round)
-MSU_BOX_LEFT, MSU_BOX_TOP = 12, 8   # the box's top-left corner (text-layer column, row): 16 columns x 9 rows
+MSU_BOX_LEFT, MSU_BOX_TOP = 12, 7   # the box's top-left corner (text-layer column, row): 16 columns x 11 rows
 # MUSIC (the user, 2026-12-28: "the regular stage music for each level, not the faster hurry versions ... default on
 # MIX, which will change the music to each levels track when you advance to that level and the background changes";
 # their pick: A, the name on the line - MUSIC < 4B >). Each: (its name, at most 3 letters; the song table's number)
@@ -5392,7 +5393,7 @@ MSU = 0x10DB00                  # spare RAM (to 0x10DBFF - seen untouched from t
 MSU_STATE = MSU                 # (byte) 0 none yet, 1 the wall's coming, 2 the wall's up (the black let go next),
                                 # 3 the dissolve in, 4 the box, 5 B: the dissolve out, 6 started, 7 given up
 MSU_FRAME = MSU + 1             # (byte) a dissolve's frame
-MSU_CURSOR = MSU + 2            # (byte) 0 READY?, 1 LEVEL, 2 MUSIC
+MSU_CURSOR = MSU + 2            # (byte) 0 READY?, 1 LEVEL, 2 MUSIC, 3 BLOCK
 MSU_LEVEL = MSU + 3             # (byte) the level picked
 MSU_TITLE = MSU + 4             # (byte) the title's dissolve: its frame (1 on; 0xFF: done, the game starting)
 MSU_PALS_BACK = MSU + 5         # (byte) 1: palettes 4 and 5 put back after the box
@@ -5401,6 +5402,7 @@ MSU_SAVED = MSU + 8             # (word) text-layer cells kept (under the black)
 MSU_HELD = MSU + 10             # (word) frames the black's been held
 MSU_STOPPED = MSU + 12          # (byte) 1: the title's song stopped (at the start's song pick)
 MSU_MUSIC = MSU + 13            # (byte) MUSIC's pick (MSU_MUSIC_CHOICES: 0 MIX)
+MSU_BLOCKS = MSU + 14           # (byte) the block style (0: 1P Plus's own; then art/marathon/blocks_*.png)
 MSU_PALS = MSU + 0x10           # (64 bytes) palettes 4 and 5 as they were
 MSU_LIST = MSU + 0x50           # (44 x (place, tile)) the text layer's cells that show something, under the black
 MSU_LIST_MAX = 44
@@ -5411,6 +5413,13 @@ MSU_PEND_MAX = 14
 MSU_BACK = 0x1000FC             # the backup block's free end (kept through the game's restart): 0xB5 = B was pressed,
 MSU_LAST_LEVEL = 0x1000FD       # the title's menu opens on MARATHON; and the level last picked
 MSU_LAST_MUSIC = 0x1000FE       # MUSIC last picked, + 1 (0: never - MIX); seen untouched by the game
+MSU_LAST_BLOCKS = 0x1000FF      # the block style last used, + 1 (0: never - the first)
+# BLOCK (the user, 2026-12-28: "change the block style in marathon when pressing select ... a few styles that can be
+# cycled"; their picks: NOW, RING, SQUARE for now, more to draw; Select in play + a BLOCK line in the box; Marathon
+# only). Each style past the first: art/marathon/blocks_<n>_<name>.png, 70 x 10 - the 7 blocks (I T L J S Z O) side
+# by side, each in its own colours (magenta: see-through), as the well shows them; in file-name order
+MSU_BLOCK_ART = "art/marathon/blocks_*.png"
+MSU_FALLING_LIGHTER = 0.3       # a style's own colours: the falling piece's are this much nearer white (0 - 1)
 
 
 def marathon_set_up_screen(rom):
@@ -5437,7 +5446,10 @@ def marathon_set_up_screen(rom):
     m = load_patch("040_title_menu.py")
     hud = load_patch("170_hud.py")
     p100 = load_patch("100_one_player_plus.py")
-    F, BW, BH, C0, R0 = MSU_DISSOLVE_FRAMES, 16, 9, MSU_BOX_LEFT, MSU_BOX_TOP
+    F, BW, BH, C0, R0 = MSU_DISSOLVE_FRAMES, 16, 11, MSU_BOX_LEFT, MSU_BOX_TOP
+    import glob
+    n_styles = 1 + len(glob.glob(MSU_BLOCK_ART))
+    assert n_styles <= 9, "at most 8 block styles' files (one digit)"
     P_W, P_G = 4, 5                       # the box's fix palettes (white text, gold text)
     PLUS, P1_AREA, LEVEL_NOW, STAGE, WALL = 0x10C036, 0x100600, MARATHON_LEVEL_NOW, 0x100907, 0x002
     GAME_END_RETURN = 0x17DA              # a game's end: jmp to SYSTEM_RETURN (0xC00444), by way of any hook there
@@ -5451,7 +5463,7 @@ def marathon_set_up_screen(rom):
 
     # the tiles: the font's letters (and a ?, the font has none) and the title's arrows, their see-through pixels
     # the box's inside; its edges
-    glyphs = {ch: hud.fix_tile(rom, m.SMALL[ch] & 0xFFF) for ch in "READYLVMUSICXB0123456789"}
+    glyphs = {ch: hud.fix_tile(rom, m.SMALL[ch] & 0xFFF) for ch in "READYLVMUSICXBOK0123456789"}
     key = {".": 0, "1": 1, "A": 10, "C": 12, "D": 13, "E": 14}
     glyphs["?"] = [[key[c] for c in r] for r in [".EEEEE..", "EE111EE.", ".1..EEE1", "...DDD11",
                                                   "..CC111.", "...11...", "..AA1...", "...11..."]]
@@ -5487,7 +5499,7 @@ def marathon_set_up_screen(rom):
     for k in range(4):
         T["arrow%d" % k] = rom.add_fix_tile(boxed(arrows[k]), why="Marathon's set-up box: the arrows")
     # the box: each cell's tile, its kind in bits 12-15 (0 the box's colours, 1 READY?'s line, 2 LEVEL's line, 3 the
-    # level's tens, 4 its units, 5 MUSIC's line, 6-8 its pick's 3 letters)
+    # level's tens, 4 its units, 5 MUSIC's line, 6-8 its pick's 3 letters, 9 BLOCK's line, 10 its style's number)
     inner = BW - 2
     def line(cells):
         assert len(cells) == inner, cells
@@ -5501,7 +5513,10 @@ def marathon_set_up_screen(rom):
     music = ([fill] + [(T[c], 5) for c in "MUSIC"] + [fill]
              + [(T["arrow0"], 5), (T["arrow1"], 5), (T["fill"], 6), (T["fill"], 7), (T["fill"], 8),
                 (T["arrow2"], 5), (T["arrow3"], 5)])
-    assert len(level) == len(music) == inner
+    blocks = ([fill] + [(T[c], 9) for c in "BLOCK"] + [fill]
+              + [(T["arrow0"], 9), (T["arrow1"], 9), (T["fill"], 9), (T["fill"], 9), (T["1"], 10),
+                 (T["arrow2"], 9), (T["arrow3"], 9)])
+    assert len(level) == len(music) == len(blocks) == inner
     rows = ([[(T["tl"], 0)] + [(T["t"], 0)] * inner + [(T["tr"], 0)]]
             + [line([fill] * inner)]
             + [line([fill] * pad + ready + [fill] * (inner - pad - 6))]
@@ -5509,6 +5524,8 @@ def marathon_set_up_screen(rom):
             + [line(level)]
             + [line([fill] * inner)]
             + [line(music)]
+            + [line([fill] * inner)]
+            + [line(blocks)]
             + [line([fill] * inner)]
             + [[(T["bl"], 0)] + [(T["b"], 0)] * inner + [(T["br"], 0)]])
     assert len(rows) == BH
@@ -5800,6 +5817,13 @@ st1:                                   | the wall's up: the level, the text laye
     blo.s 2f
 1:  moveq #0,%d0
 2:  move.b %d0,0x{MSU_MUSIC:X}
+    move.b 0x{MSU_LAST_BLOCKS:X},%d0   | BLOCK: as last used (+ 1; 0 never: the first)
+    beq.s 1f
+    subq.b #1,%d0
+    cmp.b #{n_styles},%d0
+    blo.s 2f
+1:  moveq #0,%d0
+2:  move.b %d0,0x{MSU_BLOCKS:X}
     clr.b 0x{MSU_CURSOR:X}
     clr.b 0x{MSU_PALS_BACK:X}
     clr.w 0x{MSU_SAVED:X}
@@ -5869,12 +5893,12 @@ st4:                                   | the box: Up / Down, Left / Right (on LE
     beq.w 1f
     subq.b #1,0x{MSU_CURSOR:X}         | Up (round)
     bpl.w 6f
-    move.b #2,0x{MSU_CURSOR:X}
+    move.b #3,0x{MSU_CURSOR:X}
     bra.w 6f
 1:  btst #1,%d1
     beq.w 2f
     addq.b #1,0x{MSU_CURSOR:X}         | Down (round)
-    cmp.b #3,0x{MSU_CURSOR:X}
+    cmp.b #4,0x{MSU_CURSOR:X}
     blo.w 6f
     clr.b 0x{MSU_CURSOR:X}
     bra.w 6f
@@ -5882,6 +5906,8 @@ st4:                                   | the box: Up / Down, Left / Right (on LE
     beq.s 4f
     cmp.b #2,0x{MSU_CURSOR:X}
     beq.w mus
+    cmp.b #3,0x{MSU_CURSOR:X}
+    beq.w blk
     btst #2,%d1
     beq.s 3f
     subq.b #1,0x{MSU_LEVEL:X}
@@ -5925,6 +5951,9 @@ go: move.w #0x{box_first:X},%d5        | A: the box's cells as they were
     move.b 0x{MSU_MUSIC:X},%d1         | (MUSIC kept for next time too)
     addq.b #1,%d1
     move.b %d1,0x{MSU_LAST_MUSIC:X}
+    move.b 0x{MSU_BLOCKS:X},%d1        | (and BLOCK)
+    addq.b #1,%d1
+    move.b %d1,0x{MSU_LAST_BLOCKS:X}
     subq.w #1,%d0                      | the level's stage's wallpaper (as its transition leaves it)
     divu #6,%d0
     swap %d0
@@ -5962,6 +5991,23 @@ mus:                                   | MUSIC: Left / Right (round)
     cmp.b #{len(MSU_MUSIC_CHOICES)},0x{MSU_MUSIC:X}
     blo.s 3f
     clr.b 0x{MSU_MUSIC:X}
+3:
+{sound(m.SOUND_MOVE)}    bsr.w redraw
+    bra.w 90b
+
+blk:                                   | BLOCK: Left / Right (round)
+    btst #2,%d1
+    beq.s 1f
+    subq.b #1,0x{MSU_BLOCKS:X}
+    bpl.s 3f
+    move.b #{n_styles - 1},0x{MSU_BLOCKS:X}
+    bra.s 3f
+1:  btst #3,%d1
+    beq.w ab
+    addq.b #1,0x{MSU_BLOCKS:X}
+    cmp.b #{n_styles},0x{MSU_BLOCKS:X}
+    blo.s 3f
+    clr.b 0x{MSU_BLOCKS:X}
 3:
 {sound(m.SOUND_MOVE)}    bsr.w redraw
     bra.w 90b
@@ -6031,7 +6077,19 @@ boxcell:
     lsr.w #4,%d3                       | d3: its kind
     cmp.w #3,%d3
     blo.s 3f
-    cmp.w #5,%d3
+    cmp.w #9,%d3
+    beq.s 10f
+    cmp.w #10,%d3
+    bne.s 11f
+    moveq #0,%d4                       | BLOCK's number
+    move.b 0x{MSU_BLOCKS:X},%d4
+    addq.w #1,%d4
+    add.w %d4,%d4
+    lea digits(%pc),%a1
+    move.w (%a1,%d4.w),%d1
+10: moveq #4,%d3
+    bra.s 3f
+11: cmp.w #5,%d3
     blo.s 7f
     beq.s 6f
     moveq #0,%d4                       | MUSIC's pick's letters
@@ -6101,7 +6159,7 @@ box:
 """ + "".join("    .word %s\n" % ", ".join("0x%04X" % w for w in tmpl[i:i + BH]) for i in range(0, len(tmpl), BH))
       + "order:\n" + "".join("    .word %s\n" % ", ".join("0x%04X" % a for a in cells[i:i + 16])
                              for i in range(0, N, 16)),
-        why="Marathon's set-up screen: the dissolves, the black held, the box (READY? / LEVEL / MUSIC)")
+        why="Marathon's set-up screen: the dissolves, the black held, the box (READY? / LEVEL / MUSIC / BLOCK)")
     rom.write(m.TITLE_WAIT + 2, (code + 0).to_bytes(4, "big"), expect=menu.to_bytes(4, "big"),
               why="the title's wait: MARATHON's dissolve first")
     rom.write(tail[0] + 6, (code + 4).to_bytes(4, "big"), expect=vb_next.to_bytes(4, "big"),
@@ -6192,3 +6250,223 @@ def marathon_game_over_no_piece(rom):
 1:  jmp 0x{at:X}
 """, why="Marathon's GAME OVER: no next piece at the top of the well")
     rom.write(site, jsr(code), expect=call, why="the HUD's NEXT x: Marathon's GAME OVER without it")
+
+
+def marathon_block_styles(rom):
+    """Marathon's block styles (the knobs by MSU_BLOCK_ART): style 0 is 1P Plus's own blocks (patch 150); each file
+    is one more. Select during play goes to the next (round), as does BLOCK in the set-up box. How: patch 150 draws
+    the well from its cell table (cells 1-7 on its tiles) and a piece's blocks (falling, NEXT, HOLD) with its tile by
+    the piece's colour - here, in Marathon with a style past the first, the well from that style's own copy of the
+    table and the piece's tile swapped for the style's; a change marks every row of the well to be drawn again.
+    A style may bring its own colours (the user, 2026-12-28: "can we have different colors for different styles?"):
+    a block whose colours aren't all its piece's own has up to 6 shades of its own - the piece's landed palette's
+    colours 1-6 are them and its falling palette's a brighter twin, written each vblank while Marathon plays (the
+    style's, or the game's own for a style without any)."""
+    import glob
+    from png_tiles import read_rgba
+    p150 = load_patch("150_blocks.py")
+    eb = load_tool("export_blocks.py")
+    files = sorted(glob.glob(MSU_BLOCK_ART))
+    n_styles = 1 + len(files)
+    PLUS, P1_AREA, P1_SUB, PLAY = 0x10C036, 0x100600, 0x10066C, 12
+    SELECT_P1 = 1                         # START_CHANGE's bit: P1's Select pressed
+    REDRAW_ALL = 0x26CC                   # (a6) +0x10: every row of the well marked to be drawn
+    assert rom.data[REDRAW_ALL:REDRAW_ALL + 6] == bytes.fromhex("700C41F80010")
+    # patch 150's well code (... cmpa.l #P1_AREA,a6 ; bne.w ; lea <its cell table>,a0 ; rts) and its tiles
+    key = bytes.fromhex("BDFC") + P1_AREA.to_bytes(4, "big") + bytes.fromhex("6600")
+    hits = [h for h in range(0x30600, len(rom.data) - 16, 2)
+            if rom.data[h:h + 8] == key and rom.data[h + 10:h + 12] == bytes.fromhex("41F9")
+            and rom.data[h + 16:h + 18] == bytes.fromhex("4E75")]
+    assert len(hits) == 1, "patch 150's well code: %d found" % len(hits)
+    table = rom.u32(hits[0] + 12)
+    words = [rom.u16(table + 2 * i) for i in range(0x200)]
+    own = [words[2 * v] for v in range(1, 8)]                  # 1P Plus's 7 block tiles (I T L J S Z O)
+    # each style's tiles: its file's 7 blocks, each read in its own colours
+    styles, colours = [], []
+    for path in files:
+        px = read_rgba(path)
+        if (len(px), len(px[0])) != (10, 70):
+            raise SystemExit("%s: should be 70 x 10 pixels (7 blocks of 10 x 10)" % path)
+        tiles, own_colours = [], []
+        for i, piece in enumerate(p150.PIECES):
+            pal = eb.palette(p150.LANDED[i])
+            seen = sorted({tuple(px[y][10 * i + x][0]) for y in range(10) for x in range(10)
+                           if px[y][10 * i + x][1] and tuple(px[y][10 * i + x][0]) != (255, 0, 255)})
+            if all(c in pal[1:7] for c in seen):          # the piece's own colours
+                shades = pal[1:7]
+                own_colours.append(None)
+            else:                                         # its own: up to 6, dark to light
+                if len(seen) > 6:
+                    raise SystemExit("%s: block %s (%s) has %d colours - 6 at most"
+                                     % (path, i + 1, piece, len(seen)))
+                shades = sorted(seen, key=lambda c: 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2])
+                own_colours.append(shades + [shades[-1]] * (6 - len(shades)))
+            def index(rgb, a):
+                if a == 0 or tuple(rgb) == (255, 0, 255):
+                    return 0
+                return 1 + min(range(len(shades)), key=lambda k: sum((rgb[j] - shades[k][j]) ** 2 for j in range(3)))
+            block = [[index(*px[y][10 * i + x]) for x in range(10)] for y in range(10)]
+            tiles.append(rom.add_sprite_tile(p150.tile16(block), why="Marathon's block style %s: %s"
+                                             % (os.path.basename(path), piece), share=True))
+        styles.append(tiles)
+        colours.append(own_colours)
+    # the styles' cell tables (patch 150's, cells 1-7 on the style's tiles) and the piece tiles' swaps
+    tables = []
+    for tiles in styles:
+        w = list(words)
+        for v in range(1, 8):
+            w[2 * v] = tiles[v - 1]
+        tables.append(rom.place_code("    dc.w " + ",".join("0x%X" % x for x in w) + "\n",
+                                     why="Marathon's block styles: a style's cell table"))
+    is_marathon = f"""    cmp.w #0x{MARATHON_ON:X},0x{MARATHON:X}
+    bne.w 9f
+    tst.b 0x{PLUS:X}
+    beq.w 9f
+"""
+    # the well: the style's table
+    GRID_ROWS = p150.GRID_ROWS
+    assert rom.u16(GRID_ROWS) == 0x4EB9
+    rows_prev = rom.u32(GRID_ROWS + 2)
+    well = rom.place_code(f"""
+    jsr 0x{rows_prev:X}
+{is_marathon}    cmpa.l #0x{P1_AREA:X},%a6
+    bne.s 9f
+    move.l %d0,-(%sp)
+    moveq #0,%d0
+    move.b 0x{MSU_BLOCKS:X},%d0
+    beq.s 8f
+    cmp.b #{n_styles},%d0
+    bhs.s 8f
+    lsl.w #2,%d0
+    movea.l tables-4(%pc,%d0.w),%a0
+8:  move.l (%sp)+,%d0
+9:  rts
+    .even
+tables:
+    .long {", ".join("0x%X" % t for t in tables) or "0"}
+""", why="Marathon's block styles: the well from the style's table")
+    rom.write(GRID_ROWS, jsr(well), expect=jsr(rows_prev), why="the well's drawing: Marathon's block style")
+    # a piece's blocks (falling, NEXT, HOLD): 1P Plus's tile -> the style's
+    PIECE_TILE = p150.PIECE_TILE
+    assert rom.u16(PIECE_TILE) == 0x4EB9
+    piece_prev = rom.u32(PIECE_TILE + 2)
+    swap = "".join(f"    cmp.w #0x{own[i]:X},%d1\n    bne.s 1{i}f\n    move.w {i * 2}(%a0),%d1\n    bra.w 8f\n1{i}:\n"
+                   for i in range(7))
+    piece = rom.place_code(f"""
+    jsr 0x{piece_prev:X}
+{is_marathon}    move.l %a0,-(%sp)
+    move.l %d0,-(%sp)
+    moveq #0,%d0
+    move.b 0x{MSU_BLOCKS:X},%d0
+    beq.w 8f
+    cmp.b #{n_styles},%d0
+    bhs.w 8f
+    subq.w #1,%d0
+    mulu #14,%d0
+    lea style_tiles(%pc),%a0
+    adda.w %d0,%a0
+{swap}8:  move.l (%sp)+,%d0
+    movea.l (%sp)+,%a0
+9:  rts
+    .even
+style_tiles:
+    .word {", ".join("0x%X" % t for tiles in styles for t in tiles) or "0"}
+""", why="Marathon's block styles: a piece's tile")
+    rom.write(PIECE_TILE, jsr(piece), expect=jsr(piece_prev), why="a piece's block tile: Marathon's block style")
+    # Select in play: the next style, the well drawn again
+    FRAME_WORK = 0x126A
+    assert rom.u16(FRAME_WORK) == 0x4EB9
+    frame_prev = rom.u32(FRAME_WORK + 2)
+    sound = load_patch("040_title_menu.py")
+    p100 = load_patch("100_one_player_plus.py")
+    DRAW_PIECE, DRAW_NEXT = 0x310C, 0x2CE0          # (a6): the falling piece's sprite; NEXT's (its type, +0x73)
+    assert rom.data[DRAW_PIECE:DRAW_PIECE + 4] == bytes.fromhex("2A6E0034")
+    assert rom.data[DRAW_NEXT:DRAW_NEXT + 8] == bytes.fromhex("2A6E0034DAFC0080")
+    start = bytes.fromhex("49F9") + p100.HOLD_ENTRY.to_bytes(4, "big") + bytes.fromhex("38BC")
+    drawhold = rom.data.find(start, 0x30600)            # patch 100's hold drawing
+    assert drawhold > 0 and rom.data.find(start, drawhold + 2) < 0, "patch 100's hold drawing"
+    code = rom.place_code(f"""
+    jsr 0x{frame_prev:X}
+{is_marathon}    cmp.b #6,0x{MSU_STATE:X}
+    bne.s 9f
+    cmp.b #{PLAY},0x{P1_SUB:X}
+    bne.s 9f
+    btst #{SELECT_P1},0x{START_CHANGE:X}
+    beq.s 9f
+    movem.l %d0-%d7/%a0-%a6,-(%sp)
+    addq.b #1,0x{MSU_BLOCKS:X}
+    cmp.b #{n_styles},0x{MSU_BLOCKS:X}
+    blo.s 1f
+    clr.b 0x{MSU_BLOCKS:X}
+1:  move.b 0x{MSU_BLOCKS:X},%d0
+    addq.b #1,%d0
+    move.b %d0,0x{MSU_LAST_BLOCKS:X}
+    lea 0x{P1_AREA:X},%a6
+    jsr 0x{REDRAW_ALL:X}
+    cmp.b #2,109(%a6)                  | the falling piece, NEXT and HOLD drawn again
+    bne.s 2f
+    jsr 0x{DRAW_PIECE:X}
+2:  jsr 0x{DRAW_NEXT:X}
+    jsr 0x{drawhold:X}
+    move.b #0x{sound.SOUND_MOVE:X},0x{sound.SOUND_COMMAND:X}
+    jsr 0x{sound.QUEUE_SOUND:X}
+    movem.l (%sp)+,%d0-%d7/%a0-%a6
+9:  rts
+""", why="Marathon: Select in play - the next block style")
+    rom.write(FRAME_WORK, jsr(code), expect=jsr(frame_prev), why="the frame's work: Marathon's Select")
+    # the original game's Select pause (during play: Select turns PAUSE on / off) - not in Marathon, Select's the
+    # blocks' there (0x1910: btst d0,START_CHANGE ; beq <no pause>)
+    SELECT_PAUSE = 0x1910
+    old = bytes.fromhex("01390010FDAD")
+    code = rom.place_code(f"""
+{is_marathon}    ori #4,%ccr                        | Marathon: as if not pressed (Z set)
+    rts
+9:  btst %d0,0x{START_CHANGE:X}
+    rts
+""", why="Marathon: no Select pause (Select changes the blocks)")
+    rom.write(SELECT_PAUSE, jsr(code), expect=old, why="the Select pause: not in Marathon")
+    # the styles' colours, each vblank in Marathon's play: per style 14 palettes' colours 1-6 (the landed 7, then the
+    # falling 7) - the game's own (export_blocks.PALETTES, checked against the game's palette data) or the style's
+    from png_tiles import rgb_to_neo
+    def game(n):
+        return [int(w, 16) for w in eb.PALETTES[n].split()[1:7]]
+    def brighter(c):
+        return tuple(min(255, int(v + (255 - v) * MSU_FALLING_LIGHTER)) for v in c)
+    rows = []
+    for mine in [[None] * 7] + colours:
+        landed = [game(p150.LANDED[i]) if mine[i] is None else [rgb_to_neo(c) for c in mine[i]] for i in range(7)]
+        falling = [game(p150.FALLING[i]) if mine[i] is None else [rgb_to_neo(brighter(c)) for c in mine[i]]
+                   for i in range(7)]
+        rows.append(landed + falling)
+    targets = [0x400000 + 32 * n + 2 for n in list(p150.LANDED) + list(p150.FALLING)]
+    tail = [h for h in range(0x30600, len(rom.data) - 12, 2) if rom.data[h:h + 6] == bytes.fromhex("4CDF0F0F4EF9")]
+    assert len(tail) == 1, "patch 590's vblank code's last jump"
+    vb_prev = rom.u32(tail[0] + 6)
+    code = rom.place_code(f"""
+{is_marathon}    cmp.b #6,0x{MSU_STATE:X}
+    bne.s 9f
+    movem.l %d0-%d1/%a0-%a2,-(%sp)
+    moveq #0,%d0
+    move.b 0x{MSU_BLOCKS:X},%d0
+    cmp.b #{n_styles},%d0
+    bhs.s 8f
+    mulu #{14 * 12},%d0
+    lea colours(%pc),%a0
+    adda.w %d0,%a0
+    lea targets(%pc),%a1
+    moveq #13,%d1
+1:  movea.l (%a1)+,%a2
+    move.l (%a0)+,(%a2)+
+    move.l (%a0)+,(%a2)+
+    move.l (%a0)+,(%a2)+
+    dbf %d1,1b
+8:  movem.l (%sp)+,%d0-%d1/%a0-%a2
+9:  jmp 0x{vb_prev:X}
+    .even
+targets:
+    .long {", ".join("0x%X" % a for a in targets)}
+colours:
+""" + "".join("    .word %s\n" % ", ".join("0x%04X" % w for w in pal) for row in rows for pal in row),
+        why="Marathon's block styles: their colours, each vblank")
+    rom.write(tail[0] + 6, code.to_bytes(4, "big"), expect=vb_prev.to_bytes(4, "big"),
+              why="patch 590's vblank code: Marathon's block colours")
