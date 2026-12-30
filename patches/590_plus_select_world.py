@@ -846,6 +846,10 @@ def apply(rom):
     marathon_game_over_no_piece(rom)
     marathon_block_styles(rom)
     marathon_i_parts(rom)
+    black = marathon_black_bank(rom)
+    title_pick_sound(rom, black)
+    marathon_pause_lines(rom)
+    marathon_one_game_over(rom)
 
 
 def held_piece_hidden_off_the_floor(rom):
@@ -5411,6 +5415,8 @@ MSU_PEND_N = MSU + 0xA8         # (byte) colours found in the hidden bank, waiti
 MSU_CLEAN = MSU + 0xA9          # (byte) 1: the last look through the hidden bank found nothing
 MSU_PEND = MSU + 0xAA           # (14 x (place word, colour long)) those colours (ends at 0x10DBFE)
 MSU_PEND_MAX = 14
+MSU_HOLD = MSU_PEND                # (byte) 1: the black held - marathon_black_bank's (the search above is unused now)
+MSU_CLEARED = MSU_PEND + 1         # (byte) the second bank's quarters cleared in the title's dissolve (4: all)
 MSU_BACK = 0x1000FC             # the backup block's free end (kept through the game's restart): 0xB5 = B was pressed,
 MSU_LAST_LEVEL = 0x1000FD       # the title's menu opens on MARATHON; and the level last picked
 MSU_LAST_MUSIC = 0x1000FE       # MUSIC last picked, + 1 (0: never - MIX); seen untouched by the game
@@ -5695,18 +5701,17 @@ vblank:
     cmp.w #900,0x{MSU_HELD:X}
     blo.s 1f
     move.b #7,0x{MSU_STATE:X}
+    clr.b 0x{MSU_HOLD:X}
+    move.b %d0,0x3A001F
     bra.w 90f
 1:  clr.b 0x{HTP_HOLD:X}
     clr.b 0x{HTP_COUNT:X}
-    bsr.w scrub
+    move.b #1,0x{MSU_HOLD:X}           | (marathon_black_bank: each vblank's colours to bank 0, then the black
+    move.b %d0,0x3A001F                |  back on show before the well's drawing - still in the vblank)
     bra.w 90f
-20: tst.b 0x{MSU_PEND_N:X}             | the wall's up (covered): once the hidden bank is clean,
-    bne.s 21f                          | at a vblank's start - bank 0, the box's colours
-    tst.b 0x{MSU_CLEAN:X}
-    bne.s 22f
-21: bsr.w scrub
-    bra.s 90f
-22: move.b %d0,0x3A001F
+20: nop                                | the wall's up (covered): bank 0, the box's colours
+22: clr.b 0x{MSU_HOLD:X}
+    move.b %d0,0x3A001F
     lea 0x{0x400000 + 32 * P_W:X},%a0
     lea 0x{MSU_PALS:X},%a1
     lea box_colours(%pc),%a2
@@ -6277,6 +6282,11 @@ def marathon_block_styles(rom):
     n_styles = 1 + len(files)
     PLUS, P1_AREA, P1_SUB, PLAY = 0x10C036, 0x100600, 0x10066C, 12
     SELECT_P1 = 1                         # START_CHANGE's bit: P1's Select pressed
+    REG_STATUS_B = 0x380000               # the buttons themselves (bit 1: P1's Select, 0 = held) - on an MVS its BIOS
+                                          # doesn't pass Select on to START_CHANGE (the user's CMVS, 2026-12-29)
+    SEL_HELD, SEL_NEW = MSU + 15, 0x10DBFE   # (bytes) Select held last frame; Select pressed this frame
+    REG_STATUS_A = 0x320001               # (an MVS: bit 0 coin 1, 0 = in) - the user's CMVS sends Select as coin 1
+                                          # (2026-12-29); read only on an MVS (bit 7 of REG_STATUS_B): an AES reads 0
     REDRAW_ALL = 0x26CC                   # (a6) +0x10: every row of the well marked to be drawn
     assert rom.data[REDRAW_ALL:REDRAW_ALL + 6] == bytes.fromhex("700C41F80010")
     # patch 150's well code (... cmpa.l #P1_AREA,a6 ; bne.w ; lea <its cell table>,a0 ; rts) and its tiles
@@ -6394,11 +6404,29 @@ style_tiles:
     assert drawhold > 0 and rom.data.find(start, drawhold + 2) < 0, "patch 100's hold drawing"
     code = rom.place_code(f"""
     jsr 0x{frame_prev:X}
+    movem.l %d0-%d1,-(%sp)             | Select: the BIOS's (AES) or the button itself (an MVS's BIOS keeps it)
+    move.b 0x{REG_STATUS_B:X},%d0
+    bpl.s 0f                           | (bit 7: an MVS) - and there coin 1 too: a CMVS's Select is often its coin
+    move.b 0x{REG_STATUS_A:X},%d1
+    not.b %d1
+    and.b #1,%d1
+    add.b %d1,%d1                      | (as Select's bit)
+    not.b %d1
+    and.b %d1,%d0
+0:  not.b %d0
+    and.b #{1 << SELECT_P1},%d0                 | (held now)
+    move.b 0x{SEL_HELD:X},%d1
+    move.b %d0,0x{SEL_HELD:X}
+    not.b %d1
+    and.b %d1,%d0                      | (pressed this frame)
+    or.b 0x{START_CHANGE:X},%d0
+    move.b %d0,0x{SEL_NEW:X}
+    movem.l (%sp)+,%d0-%d1
 {is_marathon}    cmp.b #6,0x{MSU_STATE:X}
     bne.s 9f
     cmp.b #{PLAY},0x{P1_SUB:X}
     bne.s 9f
-    btst #{SELECT_P1},0x{START_CHANGE:X}
+    btst #{SELECT_P1},0x{SEL_NEW:X}
     beq.s 9f
     movem.l %d0-%d7/%a0-%a6,-(%sp)
     addq.b #1,0x{MSU_BLOCKS:X}
@@ -6784,3 +6812,268 @@ part_tiles:
     rom.write(STATES + 4 * 5, (code + 8).to_bytes(4, "big"), expect=shift_prev.to_bytes(4, "big"),
               why="Marathon's row shift: the I parts too")
     rom.write(PIECE_TILE, jsr(code + 12), expect=jsr(piece_prev), why="a piece's block tile: Marathon's I parts")
+
+
+def marathon_black_bank(rom):
+    """The black before Marathon's wall (the user, 2026-12-29, the BackBit on a CMVS: "a horizontal line of
+    static"; MAME showed nothing). Two things touched the colours while the picture was drawn, which real hardware
+    shows as snow: the black's start (the second bank shown, then cleared - holding power-on leftovers on hardware)
+    and, every frame of the black, a search of the shown bank for colours the game had put there (~1,200 reads a
+    frame, TV lines 16-66). Now:
+      * the second bank is cleared in the title's dissolve, a quarter in each of its first frames, at the vblank's
+        start (shown only then: title_pick_sound's code, the title's wait), so the black's start just shows it;
+      * while the black is held, the set-up screen's vblank code (before the game's colour work, all of it in the
+        vblank's first part) puts bank 0 on show - the colours land where they belong - and the black bank goes
+        back before the well's drawing (or the vblank's short way round, 0x144E), still in the vblank. Nothing
+        searched. (Nothing at the vblank's very start: a cost every frame in every mode moves 1P Plus's pieces.)"""
+    WELL_AT = 0x130E                      # move.w #0x480,d4 ; jsr 0x1588(pc)
+    assert rom.data[WELL_AT:WELL_AT + 8] == bytes.fromhex("383C04804EBA0274")
+    SHORT = 0x144E                        # lea 0x100600,a0 (the vblank with 0x100549 set)
+    assert rom.data[SHORT:SHORT + 6] == bytes.fromhex("41F900100600")
+    start_old = bytes.fromhex("13C0003A000F" "41F900400000" "7200" "303C07FF" "20C1" "51C8FFFC")
+    start_at = rom.data.find(start_old, 0x30600)
+    assert start_at > 0 and rom.data.find(start_old, start_at + 2) < 0, "the black's start (level_start_no_how_to_play)"
+    wait = """
+    move.w %sr,-(%sp)
+    ori.w #0x0700,%sr
+7:  move.w 0x3C0006,%d0
+    lsr.w #7,%d0
+    cmp.w #0x100,%d0
+    blo.s 8f
+    cmp.w #0x1F0,%d0
+    blo.s 7b
+8:
+"""
+    code = rom.place_code(f"""
+    bra.w clear                        | +0 the title's dissolve: a quarter of the second bank
+    bra.w well                         | +4 before the well's drawing
+    bra.w short                        | +8 the vblank's short way
+    bra.w black                        | +12 the black's start
+clear:
+    tst.b 0x{MSU_TITLE:X}
+    bne.s 2f
+    clr.b 0x{MSU_CLEARED:X}
+    rts
+2:  cmp.b #4,0x{MSU_CLEARED:X}
+    bhs.s 9f
+    cmp.b #0xFF,0x{MSU_TITLE:X}
+    beq.s 9f
+    movem.l %d0-%d7/%a0-%a4,-(%sp)
+{wait}
+    moveq #0,%d0
+    move.b 0x{MSU_CLEARED:X},%d0
+    moveq #11,%d1
+    lsl.l %d1,%d0                      | (x 2 KB)
+    lea 0x400800,%a0
+    adda.l %d0,%a0
+    moveq #0,%d0
+    moveq #0,%d1
+    moveq #0,%d2
+    moveq #0,%d3
+    moveq #0,%d4
+    moveq #0,%d5
+    moveq #0,%d6
+    moveq #0,%d7
+    movea.l %d0,%a1
+    movea.l %d0,%a2
+    movea.l %d0,%a3
+    movea.l %d0,%a4
+    move.b %d0,0x3A000F
+    moveq #31,%d0                      | (2 KB: 32 x 64 bytes)
+3:  movem.l %d1-%d7/%a1-%a4,-(%a0)     | (44 bytes)
+    movem.l %d1-%d5,-(%a0)             | (+ 20)
+    dbf %d0,3b
+    move.b %d0,0x3A001F
+    move.w (%sp)+,%sr
+    addq.b #1,0x{MSU_CLEARED:X}
+    movem.l (%sp)+,%d0-%d7/%a0-%a4
+9:  rts
+well:
+    tst.b 0x{MSU_HOLD:X}
+    beq.s 1f
+    move.b %d0,0x3A000F                | the black back on show
+1:  move.w #0x480,%d4
+    jmp 0x1588
+short:
+    tst.b 0x{MSU_HOLD:X}
+    beq.s 1f
+    move.b %d0,0x3A000F
+1:  lea 0x100600,%a0
+    rts
+black:
+    move.b %d0,0x3A000F                | black: the second bank shown - cleared already in Marathon's dissolve
+    cmp.b #4,0x{MSU_CLEARED:X}
+    beq.s 9f
+    lea 0x400000,%a0                   | (else - a LEVEL SELECT start - cleared now, as before)
+    moveq #0,%d1
+    move.w #2047,%d0
+3:  move.l %d1,(%a0)+
+    dbf %d0,3b
+9:  rts
+""", why="Marathon: the black - the second bank cleared in the dissolve; the colours to bank 0 in each vblank")
+    rom.write(WELL_AT, jsr(code + 4) + bytes.fromhex("4E71"), expect=bytes.fromhex("383C04804EBA0274"),
+              why="the vblank: Marathon's black back before the well's drawing")
+    rom.write(SHORT, jsr(code + 8), expect=bytes.fromhex("41F900100600"), why="the vblank's short way: the same")
+    rom.write(start_at, jsr(code + 12) + bytes.fromhex("6010") + bytes(16), expect=start_old,
+              why="the black's start: no clear while the picture's drawn (Marathon)")
+    # patch 510's select colour (fixed_colours_in_the_vblank's (e)): its own wait for the vblank, then 14 colours -
+    # before the vblank's start, so into the black bank: while the black's held, into bank 0
+    sel_old = bytes.fromhex("43F900401E62700D32D851C8FFFC")
+    sel_at = rom.data.find(sel_old + bytes.fromhex("46DF"), 0x30600)     # (the copy in the vblank: then its sr back -
+    assert sel_at > 0 and rom.data.find(sel_old + bytes.fromhex("46DF"), sel_at + 2) < 0, \
+        "patch 510's select colour (in the vblank)"                       #  patch 510's own, skipped, stays)
+    sel = rom.place_code(f"""
+    lea 0x401E62,%a1
+    tst.b 0x{MSU_HOLD:X}
+    beq.s 1f
+    move.b %d0,0x3A001F
+1:  moveq #13,%d0
+2:  move.w (%a0)+,(%a1)+
+    dbf %d0,2b
+    tst.b 0x{MSU_HOLD:X}
+    beq.s 3f
+    move.b %d0,0x3A000F
+3:  rts
+""", why="patch 510's select colour: into bank 0 while Marathon's black is held")
+    rom.write(sel_at, jsr(sel) + bytes.fromhex("4E71") * 4, expect=sel_old,
+              why="patch 510's select colour: Marathon's black")
+    return code
+
+
+TITLE_PICK_SOUND = 0x47         # the title menu: an option picked (A or Start) - the sound test's SOUND FX 14,
+                                # LOGO FLASH (the user, 2026-12-29)
+
+
+def title_pick_sound(rom, black):
+    """The title's one-line menu: picking an option (A, or Start) plays TITLE_PICK_SOUND - before the menu's own
+    code and MARATHON's dissolve (which picks MARATHON itself at the dissolve's end: no second sound)."""
+    m = load_patch("040_title_menu.py")
+    assert rom.u16(m.TITLE_WAIT) == 0x4EF9
+    prev = rom.u32(m.TITLE_WAIT + 2)              # marathon_set_up_screen's (MARATHON's dissolve), then the menu
+    code = rom.place_code(f"""
+    jsr 0x{black:X}                    | (marathon_black_bank: MARATHON's dissolve clears the second bank)
+    cmp.b #1,0x{m.MENU:X}
+    bne.s 9f
+    tst.b 0x{MSU_TITLE:X}
+    bne.s 9f
+    movem.l %d0-%d1/%a0,-(%sp)
+    move.b 0x{m.P1_NEW:X},%d1
+    or.b 0x{m.P2_NEW:X},%d1
+    tst.b 0x{m.SELECT:X}
+    beq.s 1f
+    bset #4,%d1
+1:  btst #4,%d1
+    beq.s 8f
+    move.b #0x{TITLE_PICK_SOUND:X},0x{m.SOUND_COMMAND:X}
+    jsr 0x{m.QUEUE_SOUND:X}
+8:  movem.l (%sp)+,%d0-%d1/%a0
+9:  jmp 0x{prev:X}
+""", why="the title menu: an option picked - its sound")
+    rom.write(m.TITLE_WAIT + 2, code.to_bytes(4, "big"), expect=prev.to_bytes(4, "big"),
+              why="the title's wait: the pick's sound first")
+
+
+def marathon_pause_lines(rom):
+    """Marathon's pause menu: no NEXT LEVEL (the user, 2026-12-29) - only a development build has it (DEBUG_PAUSE), and
+    in Marathon it would clear a floor Marathon doesn't have. pause_menus_for_release's lines (its order tables and
+    patch 200's last-line numbers) given Marathon's own: RESUME, GHOST, RESTART, QUIT."""
+    if not DEBUG_PAUSE:
+        return                                    # (the release: no NEXT LEVEL anywhere)
+    PCURSOR = 0x10C04F
+    RESUME, NEXT, RESTART, GHOST, TITLE = range(5)
+    mine = [RESUME, GHOST, RESTART, TITLE]
+    find1 = lambda pat, what: (lambda l: l[0] if len(l) == 1 else (_ for _ in ()).throw(AssertionError(what)))(
+        [a for a in range(0x30600, len(rom.data) - len(pat), 2) if rom.data[a:a + len(pat)] == pat])
+    up = find1(bytes.fromhex("13FC0004") + PCURSOR.to_bytes(4, "big"), "pause: Up's round")
+    down = find1(bytes.fromhex("0C390004") + PCURSOR.to_bytes(4, "big") + bytes.fromhex("6300"), "pause: Down's round")
+    draw = find1(bytes.fromhex("0C0100046300"), "pause: the drawing's last line")
+    draw_to = draw + 4 + 2 + int.from_bytes(rom.data[draw + 6:draw + 8], "big", signed=True)
+    assert -128 <= draw_to - (draw + 8) < 0
+    act = find1(bytes.fromhex("70001039") + PCURSOR.to_bytes(4, "big") + bytes.fromhex("103B00064A004E75"), "pause: A's line")
+    shown = find1(bytes.fromhex("70001001103B00080C0000034E75"), "pause: a line's words")
+    act_at = find1(bytes.fromhex("4EB9") + act.to_bytes(4, "big"), "pause: A's call")
+    shown_at = find1(bytes.fromhex("4EB9") + shown.to_bytes(4, "big"), "pause: the drawing's call")
+    code = rom.place_code(f"""
+    bra.w up                           | +0
+    bra.w down                         | +4
+    bra.w draw                         | +8
+    bra.w act                          | +12
+    bra.w shown                        | +16
+| Z set: Marathon
+marathon:
+    cmp.w #0x{MARATHON_ON:X},0x{MARATHON:X}
+    bne.s 9f
+    tst.b 0x10C036
+    beq.s 8f
+    ori #4,%ccr
+    rts
+8:  andi #0xFB,%ccr
+9:  rts
+up: bsr.s marathon
+    bne.s 1f
+    move.b #{len(mine) - 1},0x{PCURSOR:X}
+    rts
+1:  move.b #4,0x{PCURSOR:X}
+    rts
+down:
+    bsr.s marathon
+    bne.s 1f
+    cmp.b #{len(mine) - 1},0x{PCURSOR:X}
+    rts
+1:  cmp.b #4,0x{PCURSOR:X}
+    rts
+draw:
+    bsr.s marathon
+    bne.s 1f
+    cmp.b #{len(mine) - 1},%d1
+    rts
+1:  cmp.b #4,%d1
+    rts
+act:
+    bsr.s marathon
+    bne.s 1f
+    moveq #0,%d0
+    move.b 0x{PCURSOR:X},%d0
+    move.b order(%pc,%d0.w),%d0
+    tst.b %d0
+    rts
+1:  jmp 0x{act:X}
+shown:
+    bsr.s marathon
+    bne.s 1f
+    moveq #0,%d0
+    move.b %d1,%d0
+    move.b order(%pc,%d0.w),%d0
+    cmp.b #3,%d0
+    rts
+1:  jmp 0x{shown:X}
+order: .byte {", ".join(map(str, mine))}
+    .even
+""", why="Marathon's pause menu: RESUME, GHOST, RESTART, QUIT (no NEXT LEVEL)")
+    rom.write(up, jsr(code + 0) + bytes.fromhex("4E71"), expect=bytes(rom.data[up:up + 8]), why="pause: Up's round (Marathon)")
+    rom.write(down, jsr(code + 4) + bytes.fromhex("4E71"), expect=bytes(rom.data[down:down + 8]),
+              why="pause: Down's round (Marathon)")
+    rom.write(draw, jsr(code + 8) + bytes([0x63, (draw_to - (draw + 8)) & 0xFF]), expect=bytes(rom.data[draw:draw + 8]),
+              why="pause: the drawing's lines (Marathon)")
+    rom.write(act_at + 2, (code + 12).to_bytes(4, "big"), expect=act.to_bytes(4, "big"), why="pause: A (Marathon)")
+    rom.write(shown_at + 2, (code + 16).to_bytes(4, "big"), expect=shown.to_bytes(4, "big"),
+              why="pause: the lines' words (Marathon)")
+
+
+def marathon_one_game_over(rom):
+    """Marathon's end showed GAME OVER (and its jingle) twice (the user, 2026-12-29): sub-mode 17's, then - after the
+    name entry - sub-mode 24's (the game over with no credits: its step 8 shows GAME OVER and plays the jingle as its
+    180-frame wait starts, then the player's cleared - the game's end). Marathon's no-CONTINUE code (marathon_table)
+    sent it to sub-mode 24 from its start; now to step 8 with 1 frame of the wait left: no second GAME OVER."""
+    old = bytes.fromhex("422E0084" "1D7C0018006C")           # clr.b 132(a6) ; move.b #24,108(a6)
+    at = rom.data.find(old, 0x30600)
+    assert at > 0 and rom.data.find(old, at + 2) < 0, "Marathon's no-CONTINUE code"
+    code = rom.place_code("""
+    clr.b 132(%a6)
+    move.b #24,108(%a6)
+    move.b #8,133(%a6)                 | (sub-mode 24's last step: its wait, then the game's end)
+    move.b #1,123(%a6)
+    move.w #1,72(%a6)
+    rts
+""", why="Marathon: one GAME OVER - after the name entry, straight to the game's end")
+    rom.write(at, jsr(code) + bytes.fromhex("4E714E71"), expect=old, why="Marathon's no-CONTINUE: one GAME OVER")
