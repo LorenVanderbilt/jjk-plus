@@ -845,6 +845,7 @@ def apply(rom):
     marathon_set_up_screen(rom)
     marathon_game_over_no_piece(rom)
     marathon_block_styles(rom)
+    marathon_i_parts(rom)
 
 
 def held_piece_hidden_off_the_floor(rom):
@@ -5419,6 +5420,12 @@ MSU_LAST_BLOCKS = 0x1000FF      # the block style last used, + 1 (0: never - the
 # only). Each style past the first: art/marathon/blocks_<n>_<name>.png, 70 x 10 - the 7 blocks (I T L J S Z O) side
 # by side, each in its own colours (magenta: see-through), as the well shows them; in file-name order
 MSU_BLOCK_ART = "art/marathon/blocks_*.png"
+def msu_block_files():
+    """The block styles' files, in name order (not the I's parts: blocks_<n>_<name>_I.png)."""
+    import glob
+    return sorted(f for f in glob.glob(MSU_BLOCK_ART) if not f.endswith("_I.png"))
+
+
 MSU_FALLING_LIGHTER = 0.3       # a style's own colours: the falling piece's are this much nearer white (0 - 1)
 
 
@@ -5448,7 +5455,7 @@ def marathon_set_up_screen(rom):
     p100 = load_patch("100_one_player_plus.py")
     F, BW, BH, C0, R0 = MSU_DISSOLVE_FRAMES, 16, 11, MSU_BOX_LEFT, MSU_BOX_TOP
     import glob
-    n_styles = 1 + len(glob.glob(MSU_BLOCK_ART))
+    n_styles = 1 + len(msu_block_files())
     assert n_styles <= 9, "at most 8 block styles' files (one digit)"
     P_W, P_G = 4, 5                       # the box's fix palettes (white text, gold text)
     PLUS, P1_AREA, LEVEL_NOW, STAGE, WALL = 0x10C036, 0x100600, MARATHON_LEVEL_NOW, 0x100907, 0x002
@@ -6266,7 +6273,7 @@ def marathon_block_styles(rom):
     from png_tiles import read_rgba
     p150 = load_patch("150_blocks.py")
     eb = load_tool("export_blocks.py")
-    files = sorted(glob.glob(MSU_BLOCK_ART))
+    files = msu_block_files()
     n_styles = 1 + len(files)
     PLUS, P1_AREA, P1_SUB, PLAY = 0x10C036, 0x100600, 0x10066C, 12
     SELECT_P1 = 1                         # START_CHANGE's bit: P1's Select pressed
@@ -6470,3 +6477,310 @@ colours:
         why="Marathon's block styles: their colours, each vblank")
     rom.write(tail[0] + 6, code.to_bytes(4, "big"), expect=vb_prev.to_bytes(4, "big"),
               why="patch 590's vblank code: Marathon's block colours")
+
+
+# The I in one piece (the user, 2026-12-29, of their Game Boy tribute: "the I piece on gameboy does not have separate
+# blocks"): a style's blocks_<n>_<name>_I.png (60 x 10) - six 10 x 10 parts in the I's colours: lying flat its left
+# end, middle, right end; standing its top end, middle, bottom end. Each I cell is drawn as its part; a bar cut by a
+# cleared row stays as it was (the user: "DONT CLOSE THE CUT ENDS").
+I_PARTS = 0x10A000              # spare RAM (0x200 bytes, as the well's grid: +0x100 of the player's area): each landed
+                                # I cell's part (1-6; 0 none)
+
+
+def marathon_i_parts(rom):
+    """The I's parts (see above). How: a cell's part comes from its neighbours in the piece's 4 x 4 pattern (flat:
+    a neighbour left or right; standing: above or below). The falling piece, NEXT and HOLD: patch 150's tile for an
+    I block (after the block style's swap) made the part's. Landing (0x3066, the pattern into the grid): each I cell's
+    part kept in I_PARTS where the grid has it; a cleared row (Marathon's row shift) shifts I_PARTS the same way;
+    the well's drawing (0x15FA: a cell's tile and colours by its value) draws a value-1 cell (the I's) by its part."""
+    from png_tiles import read_rgba
+    p150 = load_patch("150_blocks.py")
+    eb = load_tool("export_blocks.py")
+    files = msu_block_files()
+    n_styles = 1 + len(files)
+    PLUS, P1_AREA = 0x10C036, 0x100600
+    parts = [0] * (6 * n_styles)          # per style: its 6 parts' tiles (0: none - the I as blocks)
+    for k, path in enumerate(files):
+        ipath = path[:-4] + "_I.png"
+        if not os.path.exists(ipath):
+            continue
+        px = read_rgba(ipath)
+        if (len(px), len(px[0])) != (10, 60):
+            raise SystemExit("%s: should be 60 x 10 pixels (6 parts of 10 x 10)" % ipath)
+        block = read_rgba(path)
+        seen = {tuple(px[y][x][0]) for y in range(10) for x in range(60)
+                if px[y][x][1] and tuple(px[y][x][0]) != (255, 0, 255)}
+        seen |= {tuple(block[y][x][0]) for y in range(10) for x in range(10)
+                 if block[y][x][1] and tuple(block[y][x][0]) != (255, 0, 255)}
+        pal = eb.palette(p150.LANDED[0])
+        if all(c in pal[1:7] for c in seen):
+            shades = pal[1:7]
+        else:                             # (as marathon_block_styles orders the I's own colours)
+            shades = sorted({tuple(block[y][x][0]) for y in range(10) for x in range(10)
+                             if block[y][x][1] and tuple(block[y][x][0]) != (255, 0, 255)},
+                            key=lambda c: 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2])
+            missing = [c for c in seen if c not in shades]
+            if missing:
+                raise SystemExit("%s: colours not in its style's I block: %s" % (ipath, missing))
+        def index(rgb, a):
+            if a == 0 or tuple(rgb) == (255, 0, 255):
+                return 0
+            return 1 + min(range(len(shades)), key=lambda j: sum((rgb[i] - shades[j][i]) ** 2 for i in range(3)))
+        for n in range(6):
+            pic = [[index(*px[y][10 * n + x]) for x in range(10)] for y in range(10)]
+            parts[6 * (k + 1) + n] = rom.add_sprite_tile(p150.tile16(pic), why="Marathon's I parts (%s): %d"
+                                                         % (os.path.basename(ipath), n + 1), share=True)
+    if not any(parts):
+        return
+    is_marathon = f"""    cmp.w #0x{MARATHON_ON:X},0x{MARATHON:X}
+    bne.w 99f
+    tst.b 0x{PLUS:X}
+    beq.w 99f
+"""
+    LOCK = 0x3066
+    assert rom.data[LOCK:LOCK + 6] == bytes.fromhex("302E003CE648")
+    GRID_ROWS = p150.GRID_ROWS             # the well's drawing (0x1588): in Marathon, with I parts, a copy of it
+    assert rom.u16(GRID_ROWS) == 0x4EB9 and rom.u16(0x158E) == 0x43F8 and rom.u16(0x1640) == 0x4E75
+    rows_prev = rom.u32(GRID_ROWS + 2)
+    STATES = 0x2AEE
+    shift_prev = rom.u32(STATES + 4 * 5)
+    PIECE_TILE = p150.PIECE_TILE
+    assert rom.u16(PIECE_TILE) == 0x4EB9
+    piece_prev = rom.u32(PIECE_TILE + 2)
+    code = rom.place_code(f"""
+    bra.w lock                         | +0
+    bra.w cell                         | +4
+    bra.w shift                        | +8
+    bra.w piece                        | +12
+    bra.w rows                         | +16
+
+| partof: a2 a cell of a 4 x 4 pattern (rows 4 bytes apart), d6 its column, d7 its row -> d5 its part (0: alone)
+partof:
+    moveq #0,%d5
+    moveq #0,%d4                       | bits: 0 left, 1 right, 2 above, 3 below
+    tst.w %d6
+    beq.s 1f
+    tst.b -1(%a2)
+    beq.s 1f
+    bset #0,%d4
+1:  cmp.w #3,%d6
+    beq.s 2f
+    tst.b 1(%a2)
+    beq.s 2f
+    bset #1,%d4
+2:  tst.w %d7
+    beq.s 3f
+    tst.b -4(%a2)
+    beq.s 3f
+    bset #2,%d4
+3:  cmp.w #3,%d7
+    beq.s 4f
+    tst.b 4(%a2)
+    beq.s 4f
+    bset #3,%d4
+4:  move.b parts_by(%pc,%d4.w),%d5
+    rts
+parts_by:                              | (by the bits above: flat 1 2 3, standing 4 5 6)
+    .byte 0, 3, 1, 2, 6, 0, 0, 0, 4, 0, 0, 0, 5, 0, 0, 0
+    .even
+
+| style_parts: a0 the style's 6 part tiles (Z clear), or Z set: none
+style_parts:
+    moveq #0,%d4
+    move.b 0x{MSU_BLOCKS:X},%d4
+    cmp.b #{n_styles},%d4
+    bhs.s 8f
+    mulu #12,%d4
+    lea part_tiles(%pc),%a0
+    adda.w %d4,%a0
+    tst.w (%a0)
+    rts
+8:  ori #4,%ccr
+    rts
+
+| landing: the I's cells' parts kept
+lock:
+{is_marathon}    tst.b 110(%a6)                     | (the I: type 0)
+    bne.w 99f
+    movem.l %d0-%d7/%a0-%a2,-(%sp)
+    move.w 60(%a6),%d0                 | the grid place, as 0x3066 works it out
+    lsr.w #3,%d0
+    move.w 62(%a6),%d1
+    and.w #0xF8,%d1
+    lsl.w #1,%d1
+    or.w %d1,%d0
+    lea 0x{I_PARTS:X},%a1
+    adda.w %d0,%a1
+    lea 0(%a6),%a2
+    moveq #0,%d7
+1:  moveq #0,%d6
+2:  tst.b (%a2)
+    beq.s 3f
+    bsr.w partof
+    move.w %d7,%d0
+    lsl.w #4,%d0
+    add.w %d6,%d0
+    move.b %d5,(%a1,%d0.w)
+3:  addq.l #1,%a2
+    addq.w #1,%d6
+    cmp.w #4,%d6
+    blo.s 2b
+    addq.w #1,%d7
+    cmp.w #4,%d7
+    blo.s 1b
+    movem.l (%sp)+,%d0-%d7/%a0-%a2
+99: move.w 60(%a6),%d0
+    lsr.w #3,%d0
+    rts
+
+| the well's drawing (0x1588): in Marathon (player 1) with a style that has I parts, this copy of it instead, so
+| the other modes keep the game's own (no time lost per cell)
+rows:
+    jsr 0x{rows_prev:X}
+{is_marathon}    cmpa.l #0x{P1_AREA:X},%a6
+    bne.w 99f
+    movem.l %d4/%a0,-(%sp)
+    bsr.w style_parts
+    movem.l (%sp)+,%d4/%a0
+    beq.w 99f
+    addq.l #4,%sp                      | (not back to 0x158E: the copy ends as 0x1640 does)
+    lea 0x2F2,%a1
+    lea 0x30,%a2
+    adda.l %a6,%a1
+    adda.l %a6,%a2
+    moveq #31,%d5
+r1: tst.b -(%a2)
+    beq.w r9
+    clr.b (%a2)
+    movea.l %a1,%a3
+    move.w %d5,%d0
+    lsl.w #1,%d0
+    add.w %d4,%d0
+    move.w %d0,(%a4)
+    moveq #11,%d6
+r2: move.b (%a3)+,%d0
+    move.b 118(%a6),%d1
+    beq.w r5
+    cmp.b #32,%d0
+    bne.w r3
+    and.w #0xFE,%d1
+    lsl.w #1,%d1
+    lea 0x16AA,%a5
+    move.w (%a5,%d1.w),%d0
+    move.w 2(%a5,%d1.w),%d1
+    bra.w r7
+r3: cmp.b #33,%d0
+    bne.w r5
+    and.w #0xFE,%d1
+    lsl.w #1,%d1
+    lea 0x16DA,%a5
+    move.w (%a5,%d1.w),%d0
+    move.w 2(%a5,%d1.w),%d1
+    bra.w r7
+r5: bsr.w cell
+    tst.b 119(%a6)
+    beq.s r6
+    move.w #0x2100,%d1
+r6: tst.b 129(%a6)
+    beq.s r7
+    move.w #0x200,%d1
+r7: jsr 0x33430
+    dbf %d6,r2
+r9: suba.w #16,%a1
+    dbf %d5,r1
+    rts
+99: rts
+| a cell's tile (d0) and colours (d1), as 0x15FA - an I cell's part
+cell:
+    and.w #0xFF,%d0
+    cmp.b #1,%d0
+    bne.w 9f
+    movem.l %d4-%d5/%a0-%a1,-(%sp)
+    move.w 6(%a0),%d1                  | (its colours: the I's)
+    bsr.w style_parts
+    beq.s 8f
+    move.l %a3,%d5                     | the cell: a3 - 1 (the grid at +0x100)
+    subq.l #1,%d5
+    sub.l %a6,%d5
+    sub.w #0x100,%d5
+    lea 0x{I_PARTS:X},%a1
+    moveq #0,%d4
+    move.b (%a1,%d5.w),%d4
+    beq.s 8f
+    cmp.b #6,%d4
+    bhi.s 8f
+    subq.w #1,%d4
+    add.w %d4,%d4
+    move.w (%a0,%d4.w),%d0
+    movem.l (%sp)+,%d4-%d5/%a0-%a1
+    rts
+8:  movem.l (%sp)+,%d4-%d5/%a0-%a1
+99:
+9:  lsl.w #2,%d0
+    move.w 2(%a0,%d0.w),%d1
+    move.w 0(%a0,%d0.w),%d0
+    rts
+
+| a cleared row (Marathon's row shift): I_PARTS shifted as the grid is
+shift:
+{is_marathon}    movem.l %d0-%d2/%a0-%a2,-(%sp)
+    lea 0x30(%a6),%a2
+    moveq #3,%d2
+1:  moveq #0,%d0
+    move.b (%a2)+,%d0
+    beq.s 4f
+    move.w %d0,%d1
+    lsl.w #4,%d1
+    addq.w #2,%d1
+    lea 0x{I_PARTS:X},%a0
+    adda.w %d1,%a0
+    subq.w #1,%d0
+    bmi.s 3f
+2:  move.l -16(%a0),(%a0)
+    move.l -12(%a0),4(%a0)
+    move.l -8(%a0),8(%a0)
+    lea -16(%a0),%a0
+    dbf %d0,2b
+3:  clr.l (%a0)
+    clr.l 4(%a0)
+    clr.l 8(%a0)
+    dbf %d2,1b
+4:  movem.l (%sp)+,%d0-%d2/%a0-%a2
+99: jmp 0x{shift_prev:X}
+
+| a piece's block (falling, NEXT, HOLD): an I block -> its part (d0 / d2: 0x310C's row / column counters, 3 - n)
+piece:
+    jsr 0x{piece_prev:X}
+{is_marathon}    movem.l %d4-%d7/%a0,-(%sp)
+    bsr.w style_parts
+    beq.s 8f
+    cmp.w #0x{p150.FALLING[0] << 8:X},%d3      | the I's colours (falling / landed)
+    beq.s 1f
+    cmp.w #0x{p150.LANDED[0] << 8:X},%d3
+    bne.s 8f
+1:  tst.b (%a2)
+    beq.s 8f
+    moveq #3,%d6
+    sub.w %d2,%d6
+    moveq #3,%d7
+    sub.w %d0,%d7
+    move.l %a0,-(%sp)
+    bsr.w partof
+    movea.l (%sp)+,%a0
+    tst.w %d5
+    beq.s 8f
+    subq.w #1,%d5
+    add.w %d5,%d5
+    move.w (%a0,%d5.w),%d1
+8:  movem.l (%sp)+,%d4-%d7/%a0
+99: rts
+
+    .even
+part_tiles:
+    .word {", ".join("0x%X" % t for t in parts)}
+""", why="Marathon: the I in one piece (a style's I parts)")
+    rom.write(LOCK, jsr(code + 0), expect=bytes.fromhex("302E003CE648"), why="landing: Marathon's I parts kept")
+    rom.write(GRID_ROWS, jsr(code + 16), expect=jsr(rows_prev), why="the well's drawing: Marathon's I parts")
+    rom.write(STATES + 4 * 5, (code + 8).to_bytes(4, "big"), expect=shift_prev.to_bytes(4, "big"),
+              why="Marathon's row shift: the I parts too")
+    rom.write(PIECE_TILE, jsr(code + 12), expect=jsr(piece_prev), why="a piece's block tile: Marathon's I parts")
