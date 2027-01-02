@@ -5426,6 +5426,13 @@ MSU_LAST_BLOCKS = 0x1000FF      # the block style last used, + 1 (0: never - the
 # only). Each style past the first: art/marathon/blocks_<n>_<name>.png, 70 x 10 - the 7 blocks (I T L J S Z O) side
 # by side, each in its own colours (magenta: see-through), as the well shows them; in file-name order
 MSU_BLOCK_ART = "art/marathon/blocks_*.png"
+# BLOCK's row (the user, 2027-01-01: "the 7 blocks with no gaps, like they look in libresprite", the number kept):
+# under BLOCK's line the style's 7 blocks side by side - sprites (the well's own tiles and shrink, the style's
+# colours) behind a window in the box (the text layer: too few free tiles for every style's row drawn in it, or
+# even for the window's edges: its cells are blank, the sprites draw the box's colour round the blocks)
+MSU_ROW_SPRITES = 370             # the row's 9 sprites (this and the 8 after: a margin, the 7 blocks, a margin; free
+                                  # while the box is up - play's from 372 on come after it)
+MSU_ROW_DROP = 3                  # the row's top: this many pixels under BLOCK's line
 def msu_block_files():
     """The block styles' files, in name order (not the I's parts: blocks_<n>_<name>_I.png)."""
     import glob
@@ -5459,7 +5466,7 @@ def marathon_set_up_screen(rom):
     m = load_patch("040_title_menu.py")
     hud = load_patch("170_hud.py")
     p100 = load_patch("100_one_player_plus.py")
-    F, BW, BH, C0, R0 = MSU_DISSOLVE_FRAMES, 16, 11, MSU_BOX_LEFT, MSU_BOX_TOP
+    F, BW, BH, C0, R0 = MSU_DISSOLVE_FRAMES, 16, 13, MSU_BOX_LEFT, MSU_BOX_TOP
     import glob
     n_styles = 1 + len(msu_block_files())
     assert n_styles <= 9, "at most 8 block styles' files (one digit)"
@@ -5530,6 +5537,27 @@ def marathon_set_up_screen(rom):
               + [(T["arrow0"], 9), (T["arrow1"], 9), (T["fill"], 9), (T["fill"], 9), (T["1"], 10),
                  (T["arrow2"], 9), (T["arrow3"], 9)])
     assert len(level) == len(music) == len(blocks) == inner
+    # BLOCK's row: a window in the box (see-through where the 7 blocks go: 70 x 10, centred), 2 lines tall
+    X = (BW * 8 - 70) // 2                # the row's left edge (pixels from the box's)
+    BLANK = 0x0FF                         # the game's blank text tile (see-through)
+    assert not any(map(any, hud.fix_tile(rom, BLANK)))
+    window = range(X // 8, (X + 69) // 8 + 1)
+    def row_line(r):
+        return [(T["l"], 0)] + [(BLANK, 0) if c in window else fill for c in range(1, BW - 1)] + [(T["r"], 0)]
+    solid = rom.add_sprite_tile([[FILL] * 16 for _ in range(16)], why="Marathon's set-up box: its colour, as a sprite",
+                                share=True)
+    row_x = 8 * C0 + X                    # the blocks' place on screen (each sprite: the box's colour, the block,
+    row_y = 8 * (R0 + 9 - 2) + MSU_ROW_DROP   # the box's colour - 10 lines each)
+    # style 0's tiles: patch 150's (its well code's cell table: cells 1-7); the others' come from
+    # marathon_block_styles (its table's address written into this code, +24)
+    key = bytes.fromhex("BDFC") + P1_AREA.to_bytes(4, "big") + bytes.fromhex("6600")
+    hits = [h for h in range(0x30600, len(rom.data) - 16, 2)
+            if rom.data[h:h + 8] == key and rom.data[h + 10:h + 12] == bytes.fromhex("41F9")
+            and rom.data[h + 16:h + 18] == bytes.fromhex("4E75")]
+    assert len(hits) == 1, "patch 150's well code: %d found" % len(hits)
+    cell_table = rom.u32(hits[0] + 12)
+    own_tiles = [rom.u16(cell_table + 4 * v) for v in range(1, 8)]
+    landed = load_patch("150_blocks.py").LANDED
     rows = ([[(T["tl"], 0)] + [(T["t"], 0)] * inner + [(T["tr"], 0)]]
             + [line([fill] * inner)]
             + [line([fill] * pad + ready + [fill] * (inner - pad - 6))]
@@ -5539,6 +5567,7 @@ def marathon_set_up_screen(rom):
             + [line(music)]
             + [line([fill] * inner)]
             + [line(blocks)]
+            + [row_line(0), row_line(1)]
             + [line([fill] * inner)]
             + [[(T["bl"], 0)] + [(T["b"], 0)] * inner + [(T["br"], 0)]])
     assert len(rows) == BH
@@ -5600,6 +5629,8 @@ def marathon_set_up_screen(rom):
     bra.w sub11                        | +12
     bra.w level_up                     | +16
     bra.w title_start                  | +20
+styles_ptr:                            | +24: marathon_block_styles's tiles (styles 1 on, 7 each)
+    .long 0
 
 | the title's wait: MARATHON's A starts the dissolve; the dissolve; back from B: the menu on MARATHON
 title_wait:
@@ -5868,7 +5899,64 @@ st1:                                   | the wall's up: the level, the text laye
     move.b #2,0x{MSU_STATE:X}
     bra.w 90b
 
+| row_on: BLOCK's row's sprites - a margin, the 7 blocks (the style's tiles, the landed pieces' colours), a margin;
+| each 10 wide (the well's shrink) and 2 tiles tall: the box's colour, the block, the box's colour
+row_on:
+    moveq #0,%d0
+    move.b 0x{MSU_BLOCKS:X},%d0
+    lea own_tiles(%pc),%a0
+    tst.b %d0
+    beq.s 1f
+    movea.l styles_ptr(%pc),%a0
+    subq.w #1,%d0
+    mulu #14,%d0
+    adda.w %d0,%a0
+1:  lea landed_pals(%pc),%a1
+    move.w #{MSU_ROW_SPRITES * 64},%d2
+    move.w #{MSU_ROW_SPRITES},%d3
+    move.w #{(row_x - 10) << 7},%d4
+    moveq #8,%d5
+2:  move.w #0x{solid:X},%d1            | its tiles: the box's colour, the block (or the box's colour), ...
+    move.w #0x{P_W << 8:X},%d6
+{vw("%d2", "%d1")}    addq.w #1,%d2
+{vw("%d2", "%d6")}    addq.w #1,%d2
+    cmp.w #8,%d5
+    beq.s 3f
+    tst.w %d5
+    beq.s 3f
+    move.w (%a0)+,%d1
+    move.w (%a1)+,%d6
+3:
+{vw("%d2", "%d1")}    addq.w #1,%d2
+{vw("%d2", "%d6")}    addq.w #1,%d2
+    move.w #0x{solid:X},%d1
+    move.w #0x{P_W << 8:X},%d6
+{vw("%d2", "%d1")}    addq.w #1,%d2
+{vw("%d2", "%d6")}    addq.w #1,%d2
+    move.w #0x80,%d1
+{vw("%d2", "%d1")}    add.w #58,%d2
+    move.w %d3,%d1                     | its shrink, place and height, x
+    add.w #0x8000,%d1
+    move.w #0x099F,%d6
+{vw("%d1", "%d6")}    add.w #0x200,%d1
+    move.w #{(496 - (row_y - 10)) << 7 | 2},%d6
+{vw("%d1", "%d6")}    add.w #0x200,%d1
+{vw("%d1", "%d4")}    add.w #{10 << 7},%d4
+    addq.w #1,%d3
+    dbf %d5,2b
+    rts
+| row_off: the row's sprites hidden
+row_off:
+    move.w #{0x8200 + MSU_ROW_SPRITES},%d2
+    moveq #0,%d1
+    moveq #8,%d5
+1:
+{vw("%d2", "%d1")}    addq.w #1,%d2
+    dbf %d5,1b
+    rts
+
 st3:                                   | the dissolve in
+    bsr.w row_on
     moveq #0,%d5
     move.b 0x{MSU_FRAME:X},%d5
     move.w %d5,%d6
@@ -5900,6 +5988,7 @@ st3:                                   | the dissolve in
     bra.w 90b
 
 st4:                                   | the box: Up / Down, Left / Right (on LEVEL, MUSIC), A, B
+    bsr.w row_on
     move.b 0x{m.P1_NEW:X},%d1
     btst #0,%d1
     beq.w 1f
@@ -5946,7 +6035,8 @@ ab: btst #4,%d1
     move.b #5,0x{MSU_STATE:X}          | B: the dissolve out
     clr.b 0x{MSU_FRAME:X}
     bra.w 90b
-go: move.w #0x{box_first:X},%d5        | A: the box's cells as they were
+go: bsr.w row_off
+    move.w #0x{box_first:X},%d5        | A: the box's cells as they were
     moveq #{BW - 1},%d6
 1:  move.w %d5,%d2
     moveq #{BH - 1},%d7
@@ -6025,6 +6115,7 @@ blk:                                   | BLOCK: Left / Right (round)
     bra.w 90b
 
 st5:                                   | B: the dissolve out, then back to the title (on MARATHON)
+    bsr.w row_off
     addq.b #1,0x{MSU_FRAME:X}
     moveq #0,%d0
     move.b 0x{MSU_FRAME:X},%d0
@@ -6165,6 +6256,10 @@ box_colours:
     .word {", ".join("0x%04X" % w for w in golden)}
 digits:
     .word {", ".join("0x%03X" % t for t in digits)}
+own_tiles:
+    .word {", ".join("0x%X" % t for t in own_tiles)}
+landed_pals:
+    .word {", ".join("0x%X" % (n << 8) for n in landed)}
 names:
     .word {", ".join("0x%03X" % t for t in names)}
 box:
@@ -6172,6 +6267,8 @@ box:
       + "order:\n" + "".join("    .word %s\n" % ", ".join("0x%04X" % a for a in cells[i:i + 16])
                              for i in range(0, N, 16)),
         why="Marathon's set-up screen: the dissolves, the black held, the box (READY? / LEVEL / MUSIC / BLOCK)")
+    global MSU_SET_UP_CODE
+    MSU_SET_UP_CODE = code
     rom.write(m.TITLE_WAIT + 2, (code + 0).to_bytes(4, "big"), expect=menu.to_bytes(4, "big"),
               why="the title's wait: MARATHON's dissolve first")
     rom.write(tail[0] + 6, (code + 4).to_bytes(4, "big"), expect=vb_next.to_bytes(4, "big"),
@@ -6390,6 +6487,11 @@ style_tiles:
     .word {", ".join("0x%X" % t for tiles in styles for t in tiles) or "0"}
 """, why="Marathon's block styles: a piece's tile")
     rom.write(PIECE_TILE, jsr(piece), expect=jsr(piece_prev), why="a piece's block tile: Marathon's block style")
+    if styles:                            # the set-up box's BLOCK row: where the styles' tiles are
+        at = rom.data.find(bytes.fromhex("".join("%04X" % t for tiles in styles for t in tiles)), piece)
+        assert at > 0
+        rom.write(MSU_SET_UP_CODE + 24, at.to_bytes(4, "big"), expect=bytes(4),
+                  why="Marathon's set-up box: BLOCK's row's tiles")
     # Select in play: the next style, the well drawn again
     FRAME_WORK = 0x126A
     assert rom.u16(FRAME_WORK) == 0x4EB9
@@ -6479,8 +6581,12 @@ style_tiles:
     vb_prev = rom.u32(tail[0] + 6)
     code = rom.place_code(f"""
 {is_marathon}    cmp.b #6,0x{MSU_STATE:X}
-    bne.s 9f
-    movem.l %d0-%d1/%a0-%a2,-(%sp)
+    beq.s 0f
+    cmp.b #3,0x{MSU_STATE:X}           | (and while the set-up box is up: BLOCK's row)
+    blo.s 9f
+    cmp.b #4,0x{MSU_STATE:X}
+    bhi.s 9f
+0:  movem.l %d0-%d1/%a0-%a2,-(%sp)
     moveq #0,%d0
     move.b 0x{MSU_BLOCKS:X},%d0
     cmp.b #{n_styles},%d0
