@@ -132,7 +132,8 @@ METER_PENDING, GHOST_PENDING = 0x10C066 + 1, 0x10C066   # (patch 390's: held off
                                 # would land in the black bank)
 FADE_OUT = True                 # the select's end (it was abrupt): faded out to black over its last
                                 # 16 x FADE_STEP_FRAMES frames, then black FADE_OUT_HOLD frames more, then the map
-FADE_OUT_HOLD = 6               # (also hides 2 frames of the game's own select pictures as the map comes up)
+FADE_OUT_HOLD = 14              # (also hides 2 frames of the game's own select pictures as the map comes up;
+                                # now the dots' black: the map drawn under it - select_dot_dissolve)
 P1_LEVEL = 0x100906             # P1 +774: the level (60 at the halfway)
 WELL_FADE = 0x100679             # P1 +0x79: the game's fade of the well from black (counts down from 31; at the
                                 # halfway select it showed over our scene - kept at 0 there)
@@ -850,6 +851,8 @@ def apply(rom):
     title_pick_sound(rom, black)
     marathon_pause_lines(rom)
     marathon_one_game_over(rom)
+    original_start_pause(rom)
+    select_dot_dissolve(rom)
 
 
 def held_piece_hidden_off_the_floor(rom):
@@ -7183,3 +7186,203 @@ def marathon_one_game_over(rom):
     rts
 """, why="Marathon: one GAME OVER - after the name entry, straight to the game's end")
     rom.write(at, jsr(code) + bytes.fromhex("4E714E71"), expect=old, why="Marathon's no-CONTINUE: one GAME OVER")
+
+
+# The ORIGINAL GAME's pause in a release (the user, 2026-12-29): no pause menu - Start shows PAUSE and pauses only
+# that player's side, the PAUSE on their side. The original game has that pause already, on Select (0x18E2, the
+# player's frame: Select in play turns its +0x89 on / off; while on, PAUSE blinks on its side and the side stands
+# still) - only on the AES (its system mode check). Here: that check reads HOME (both machines); and in a release,
+# outside 1P Plus / Marathon, the player's Start counts as their Select (the Start bit beside it in START_CHANGE).
+# Development builds keep the debug menu on Start (DEBUG_PAUSE).
+def original_start_pause(rom):
+    SIDE_PAUSE, PRESSED = 0x18E2, 0x1910
+    PLUS = 0x10C036
+    rom.write(SIDE_PAUSE, bytes.fromhex("4A39") + HOME.to_bytes(4, "big"),
+              expect=bytes.fromhex("4A390010FD82"), why="the side pause (Select / Start): on the MVS too")
+    if DEBUG_PAUSE:
+        return
+    assert rom.u16(PRESSED) == 0x4EB9
+    prev = rom.u32(PRESSED + 2)
+    code = rom.place_code(f"""
+    jsr 0x{prev:X}                      | Select (Z clear: pressed)
+    bne.s 9f
+    tst.b 0x{PLUS:X}                   | 1P Plus, Marathon: Start is their pause menu's
+    bne.s 8f
+    move.l %d1,-(%sp)
+    move.b %d0,%d1
+    subq.b #1,%d1                      | (the player's Start: the bit below their Select's)
+    btst %d1,0x{START_CHANGE:X}
+    movem.l (%sp)+,%d1                 | (Z kept)
+9:  rts
+8:  ori #4,%ccr
+    rts
+""", why="ORIGINAL GAME (release): Start pauses the player's side, as Select does")
+    rom.write(PRESSED, jsr(code), expect=jsr(prev), why="the side pause: Start too (ORIGINAL GAME, release)")
+
+
+# After 1P Plus's character select (the user, 2027-01-01: "i dont like that fade" - of the mock-ups they picked the
+# original game's own dissolve, its dots): the select's palette fade out (FADE_OUT) replaced by the game's dot fade
+# (the fix layer's tiles 0x400-0x407, solid to clear - its fade into a god's scene), over the whole screen: the dots
+# grow over the select's last frames, the screen black while the map comes up, then they shrink away over the map.
+DOT_STEP_FRAMES = 2             # frames per dot step (7 steps each way: 2 = about a quarter of a second)
+DOT_MAP_WAIT = 6                # the map's frames kept black before the dots go (it writes its text in its first 4)
+DOT_HOLD_MAX = 90               # (the black held at most this long, whatever happens)
+DOT_SHADOW = 0x109000           # spare RAM (never written - checked on both selects): the text layer as the game has
+                                # it, columns 1-39 x rows 2-29 (the dots go over it; put back after)
+DOT_STATE, DOT_COUNT = 0x1098F0, 0x1098F1   # (bytes) 0 none, 1 growing, 2 black, 3 shrinking; its frames
+DOT_LAST = 0x1098F2             # (word) the tile the dots left last frame (a cell not showing it: the game wrote it)
+DOT_BANK = 0x1098F4             # (byte) 1 once the black bank's been asked for (the select gone)
+
+
+def select_dot_dissolve(rom):
+    """How: the old fade out's start (its "cmp.w #frames,SELECT_TIMER ; bhi") made a bra - it never starts. After
+    each frame's game work (0x126A): with the select picked and its last 7 x DOT_STEP_FRAMES frames to go, the dots
+    start. Each frame then every cell is read - one not showing the last frame's dot tile was written by the game
+    (the select, the map's text): kept in DOT_SHADOW - and the frame's dot tile written over it (palette 0: colour 1
+    black on both screens). Black held until the map's been up DOT_MAP_WAIT frames (its countdown, SELECT_TIMER,
+    from 256); then the dots shrink and the kept cells go back."""
+    frames = 7 * DOT_STEP_FRAMES
+    # patch 430's half copies of the dots (columns 11 and 28 kept in step with 12 and 27): the dots' own doing, not
+    # the game's - never kept
+    halves = sorted(n for h in load_patch("450_collapse_art.py").fade_halves(rom) for n in h if n != 0xFF)
+    lo, hi = halves[0], halves[-1]
+    assert hi - lo + 1 == len(halves) == 14, halves
+    old = bytes.fromhex("0C79%04X" % (16 * FADE_STEP_FRAMES)) + SELECT_TIMER.to_bytes(4, "big") + b"\x62"
+    at = rom.data.find(old, 0x30600)
+    assert at > 0 and rom.data.find(old, at + 2) < 0, "the select's fade out's start"
+    rom.write(at + 8, b"\x60", expect=b"\x62", why="the select's palette fade out: never (the dots instead)")
+    FRAME_WORK = 0x126A
+    assert rom.u16(FRAME_WORK) == 0x4EB9
+    prev = rom.u32(FRAME_WORK + 2)
+    code = rom.place_code(f"""
+    jsr 0x{prev:X}
+    movem.l %d0-%d7/%a0-%a4,-(%sp)
+    move.b 0x{DOT_STATE:X},%d0
+    bne.s 10f
+    tst.b 0x{MINE:X}                   | the select up, picked, its last frames: the dots start
+    beq.w 99f
+    tst.w 0x{SELECT_PICKED:X}
+    beq.w 99f
+    move.w 0x{SELECT_TIMER:X},%d1
+    beq.w 99f
+    cmp.w #{frames},%d1
+    bhi.w 99f
+    move.b #1,0x{DOT_STATE:X}
+    clr.b 0x{DOT_COUNT:X}
+    move.w #0xFFFF,0x{DOT_LAST:X}
+    clr.b 0x{DOT_BANK:X}
+    moveq #1,%d0
+10: moveq #0,%d2
+    move.b 0x{DOT_COUNT:X},%d2
+    addq.b #1,0x{DOT_COUNT:X}
+    cmp.b #1,%d0
+    bne.s 20f
+    divu #{DOT_STEP_FRAMES},%d2        | growing: 0x406 down to 0x400
+    move.w #0x406,%d3
+    sub.w %d2,%d3
+    cmp.w #0x400,%d3
+    bhi.w 50f
+    move.w #0x400,%d3
+    move.b #2,0x{DOT_STATE:X}
+    clr.b 0x{DOT_COUNT:X}
+    move.b #1,0x{DOT_BANK:X}           | black: the old fade's black too (the second bank, all black) held
+    move.b #{16 * FADE_STEP_FRAMES},0x{OUT_COUNT:X}   | FADE_OUT_HOLD frames - the map comes up under it (its
+    move.b #1,0x{FADING_OUT:X}         | text, its panels: they'd show before the dots go over them)
+    bra.w 50f
+20: cmp.b #2,%d0
+    bne.s 30f
+    move.w #0x400,%d3                  | black: till the map's been up a while
+    cmp.b #{DOT_HOLD_MAX},%d2
+    bhs.s 21f
+    tst.b 0x{MINE:X}
+    bne.w 50f
+
+    cmp.b #6,0x{P1_SUB:X}
+    bne.w 50f
+    cmp.w #{256 - DOT_MAP_WAIT},0x{SELECT_TIMER:X}
+    bhi.w 50f
+21: move.b #3,0x{DOT_STATE:X}
+    clr.b 0x{DOT_COUNT:X}
+    bra.w 50f
+30: divu #{DOT_STEP_FRAMES},%d2        | shrinking: 0x401 up to 0x406, then the cells put back
+    move.w #0x401,%d3
+    add.w %d2,%d3
+    cmp.w #0x406,%d3
+    bls.w 50f
+    moveq #-1,%d3                      | (put back)
+    clr.b 0x{DOT_STATE:X}
+50: lea 0x3C0000,%a4                   | every cell: the dots (kept first, if the game wrote it: only on the first
+    move.w 0x{DOT_LAST:X},%d4          | frame and while black - the map writing its text; otherwise no reads, it's
+    tst.w %d3                          | too slow); at the end what's kept
+    bmi.w 70f
+    cmp.w #0xFFFF,%d4
+    beq.s 60f
+    cmp.b #2,0x{DOT_STATE:X}           | (read while black with the select gone: the map writing)
+    bne.s 55f
+    tst.b 0x{MINE:X}
+    beq.s 60f
+55:
+    lea 0x{DOT_SHADOW:X},%a0
+    move.w #0x7022,%d5                 | (row 2, column 1: row by row, top down - ahead of the beam)
+    moveq #{28 - 1},%d6
+51: move.w %d5,%d2
+    moveq #{39 - 1},%d7
+52: move.w %sr,%d0
+    ori.w #0x0700,%sr
+    move.w %d2,(%a4)
+    move.w %d3,2(%a4)
+    move.w %d0,%sr
+    addq.l #2,%a0
+    add.w #32,%d2
+    dbf %d7,52b
+    addq.w #1,%d5
+    dbf %d6,51b
+    bra.w 80f
+60:
+    lea 0x{DOT_SHADOW:X},%a0
+    move.w #0x7022,%d5                 | (row 2, column 1: row by row, top down - ahead of the beam)
+    moveq #{28 - 1},%d6
+61: move.w %d5,%d2
+    moveq #{39 - 1},%d7
+62: move.w %sr,%d0
+    ori.w #0x0700,%sr
+    move.w %d2,(%a4)
+    nop
+    nop
+    move.w 2(%a4),%d1
+    cmp.w %d4,%d1
+    beq.s 63f
+    cmp.w #0x{lo:X},%d1
+    blo.s 64f
+    cmp.w #0x{hi:X},%d1
+    bls.s 63f
+64: move.w %d1,(%a0)
+63: move.w %d3,2(%a4)
+    move.w %d0,%sr
+    addq.l #2,%a0
+    add.w #32,%d2
+    dbf %d7,62b
+    addq.w #1,%d5
+    dbf %d6,61b
+    bra.s 80f
+70:
+    lea 0x{DOT_SHADOW:X},%a0
+    move.w #0x7022,%d5                 | (row 2, column 1: row by row, top down - ahead of the beam)
+    moveq #{28 - 1},%d6
+71: move.w %d5,%d2
+    moveq #{39 - 1},%d7
+72: move.w %sr,%d0
+    ori.w #0x0700,%sr
+    move.w %d2,(%a4)
+    move.w (%a0),2(%a4)
+    move.w %d0,%sr
+    addq.l #2,%a0
+    add.w #32,%d2
+    dbf %d7,72b
+    addq.w #1,%d5
+    dbf %d6,71b
+80: move.w %d3,0x{DOT_LAST:X}
+99: movem.l (%sp)+,%d0-%d7/%a0-%a4
+    rts
+""", why="1P Plus: the character select's end - the game's dot fade out and in")
+    rom.write(FRAME_WORK, jsr(code), expect=jsr(prev), why="the frame's work: the select's dot fade")
